@@ -510,8 +510,8 @@ function SignSummary({ stop, visit, products }: { stop: StopPlan; visit: Visit; 
   const cls = "sumrow " + (ret ? "c4" : "c3");
   return (
     <div className="sumtbl">
-      <div className={cls + " sumhead"}><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>{isSalon(stop) ? "" : "Retail"}</span><span>Cost</span><span className="hl">Delivered</span>{ret && <span className="hl">Return</span>}</div>
-      {rows.map((p) => <div className={cls} key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} /><b className="hl">{visit.delivered[p.id] ?? 0}</b>{ret && <b className="hl">{!p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b>}</div>)}
+      <div className={cls + " sumhead"}><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>{isSalon(stop) ? "" : "Retail"}</span><span>Cost</span>{ret && <span className="hl">Return</span>}<span className="hl">Delivered</span></div>
+      {rows.map((p) => <div className={cls} key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} />{ret && <b className="hl">{!p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b>}<b className="hl">{visit.delivered[p.id] ?? 0}</b></div>)}
     </div>
   );
 }

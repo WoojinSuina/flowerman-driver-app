@@ -32,6 +32,10 @@ describe("receipt layout", () => {
     const credit = text.slice(text.indexOf("RETURNS / CREDIT"));
     expect(credit).toMatch(/Rose\s+\$2\.79\s+6\s+\$16\.74\n  Retail \$3\.99/);
   });
+  it("shows how the amount due is worked out", () => {
+    const text = receiptLines(texaco()).map((l) => (l.t === "text" ? l.text : "")).join("\n");
+    expect(text).toMatch(/Total received\s+\$114\.65\nTotal credit \(returns\)\s+- \$67\.09\n\s+-+\nAMOUNT DUE\s+\$47\.56/);
+  });
   it("prints the change reason on the receipt", () => {
     const inv = texaco();
     inv.payment = { method: "cash", paid: 3000, note: "Store will pay the rest next week" };

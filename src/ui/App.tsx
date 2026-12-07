@@ -300,7 +300,7 @@ export default function App() {
           <>
             <div className="lbl">Check these with the store employee</div>
             <SignSummary stop={stop} visit={visit} products={products} />
-            <div className="remain"><span>Amount due</span><b>{money(due)}</b></div>
+            <DueMath m={m!} />
             <SigPad value={visit.signature} onChange={(png) => update({ signature: png })} />
           </>
         )}
@@ -308,6 +308,7 @@ export default function App() {
         {screen === "pay" && stop && visit && m && (
           <>
             <div className="duebox"><small>Amount due · Store #{stop.store.num}</small><b>{money(due)}</b>{m.due < 0 && <em>Store credit {money(-m.due)}: nothing to collect</em>}</div>
+            <DueMath m={m} />
             {due > 0 && (
               <>
                 <div className="lbl">How did they pay?</div>
@@ -451,6 +452,20 @@ export default function App() {
 function Sticker({ c, small }: { c: number | null | undefined; small?: boolean }) {
   if (!c) return null;
   return <span className={"sticker" + (small ? " sm" : "")} aria-label={"Retail sticker " + money(c)}>{money(c)}</span>;
+}
+
+/** Shows how the amount due is worked out, line by line. */
+function DueMath({ m }: { m: ReturnType<typeof stopMath> }) {
+  const rows: [string, string][] =
+    m.kind === "consign" ? [["Last week's delivery", money(m.lastValue)], ["Returned", "− " + money(m.returnedValue)]]
+    : m.kind === "salon" ? [["Petals delivered today", money(m.received)]]
+    : [["Delivered today", money(m.received)], ["Returned (credit)", "− " + money(m.credit)]];
+  return (
+    <div className="duemath" aria-label="How the amount due is calculated">
+      {rows.map(([a, b]) => <div key={a}><span>{a}</span><span>{b}</span></div>)}
+      <div className="duetot"><span>Amount due</span><b>{money(Math.max(0, m.due))}</b></div>
+    </div>
+  );
 }
 
 function SyncPill({ sync, online, onClick }: { sync: SyncState | null; online: boolean; onClick: () => void }) {

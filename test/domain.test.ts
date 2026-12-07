@@ -56,6 +56,7 @@ describe("consignment store", () => {
     // last week: rose 10, bear 3 (store price 14.49), large 2, plus 2, two 3, dz 1
     expect(m.sold).toBe(6 * 279 + 2 * 1449 + 2 * 1189 + 2 * 629 + 3 * 419 + 1 * 1959);
     expect(m.due).toBe(m.sold);
+    expect(m.lastValue - m.returnedValue).toBe(m.sold);
     expect(maxReturn(s, "rose")).toBe(10);
   });
   it("prints last week's invoice settled and today's delivery invoice", () => {

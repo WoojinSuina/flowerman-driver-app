@@ -108,6 +108,18 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   const payment = () => {
     const due = Math.max(0, inv.totals.due);
     rule("=");
+    // How the amount due is worked out
+    if (inv.kind === "cash") {
+      push(T(lr("Total received", money(inv.totals.received))));
+      push(T(lr("Total credit (returns)", "- " + money(inv.totals.credit))));
+      push(T(lr("", "-----------")));
+    } else if (inv.kind === "consign-settle") {
+      const last = inv.lines.reduce((t, l) => t + (l.lastDelivered ?? 0) * l.price, 0);
+      const back = inv.lines.reduce((t, l) => t + l.returned * l.price, 0);
+      push(T(lr("Last week's delivery", money(last))));
+      push(T(lr("Returned", "- " + money(back))));
+      push(T(lr("", "-----------")));
+    }
     if (inv.totals.due < 0) {
       push(T(lr("STORE CREDIT", money(-inv.totals.due)), { bold: true }));
       push(T("Credit is more than today's delivery."));
@@ -149,7 +161,6 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
     inv.lines.forEach((l) => {
       push(T(cols([l.name, l.retail ? money(l.retail) : "", money(l.price), String(l.lastDelivered ?? 0), String(l.returned), money((l.sold ?? 0) * l.price)], C6)));
     });
-    total("Total:", inv.totals.sold);
     payment();
   }
 

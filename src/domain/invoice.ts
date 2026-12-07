@@ -35,23 +35,28 @@ export interface StopMath {
   credit: Cents; // cash stores: returns credited
   sold: Cents; // consignment: last week's flowers that sold
   due: Cents; // what the store pays today
+  lastValue: Cents; // consignment: value of last week's delivery
+  returnedValue: Cents; // consignment: value of what came back
 }
 
 export function stopMath(products: Product[], s: StopPlan, v: Pick<Visit, "delivered" | "returned">): StopMath {
   const received = carried(products, s).reduce((t, p) => t + q(v.delivered, p.id) * s.prices[p.id].price, 0);
-  if (isSalon(s)) return { kind: "salon", received, credit: 0, sold: 0, due: received };
+  if (isSalon(s)) return { kind: "salon", received, credit: 0, sold: 0, due: received, lastValue: 0, returnedValue: 0 };
   if (isConsign(s)) {
     const ld = s.lastDrop;
-    const sold = ld
-      ? returnable(products, s).reduce((t, p) => {
-          const n = Math.max(0, q(ld.qty, p.id) - q(v.returned, p.id));
-          return t + n * (ld.prices[p.id]?.price ?? s.prices[p.id]?.price ?? 0);
-        }, 0)
-      : 0;
-    return { kind: "consign", received, credit: 0, sold, due: sold };
+    let lastValue = 0, returnedValue = 0;
+    if (ld)
+      for (const p of returnable(products, s)) {
+        const price = ld.prices[p.id]?.price ?? s.prices[p.id]?.price ?? 0;
+        const last = q(ld.qty, p.id);
+        lastValue += last * price;
+        returnedValue += Math.min(last, q(v.returned, p.id)) * price;
+      }
+    const sold = lastValue - returnedValue;
+    return { kind: "consign", received, credit: 0, sold, due: sold, lastValue, returnedValue };
   }
   const credit = returnable(products, s).reduce((t, p) => t + q(v.returned, p.id) * s.prices[p.id].price, 0);
-  return { kind: "cash", received, credit, sold: 0, due: received - credit };
+  return { kind: "cash", received, credit, sold: 0, due: received - credit, lastValue: 0, returnedValue: 0 };
 }
 
 /** Max returns allowed for a product. Consignment: can't return more than was left last week. */

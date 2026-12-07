@@ -6,13 +6,14 @@
 import type { Invoice } from "../domain/types";
 import { money, usDate } from "../domain/money";
 import { paidAmount } from "../domain/invoice";
+import { LOGO } from "./logo";
 
 export const WIDTH = 48;
 
 export type RLine =
   | { t: "text"; text: string; align?: "l" | "c" | "r"; bold?: boolean; big?: boolean; boldTo?: number /* bold only the first N characters (the product name) */ }
   | { t: "rule"; ch: "-" | "=" }
-  | { t: "image"; dataUrl: string }
+  | { t: "image"; dataUrl: string; logo?: boolean }
   | { t: "feed"; n: number };
 
 export const BUSINESS = {
@@ -75,7 +76,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   const rule = (ch: "-" | "=" = "-") => push({ t: "rule", ch });
   const total = (label: string, v: number) => push(T(lr("", `${label} ${money(v)}`), { bold: true }));
 
-  push(T(BUSINESS.name, { align: "c", big: true, bold: true }));
+  push({ t: "image", dataUrl: LOGO, logo: true });
   BUSINESS.lines.forEach((l) => push(T(l, { align: "c" })));
   rule();
 

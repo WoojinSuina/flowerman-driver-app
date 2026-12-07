@@ -112,7 +112,7 @@ export function ReceiptView({ lines }: { lines: RLine[] }) {
       {lines.map((l, i) => {
         if (l.t === "rule") return <div key={i} className="pl">{l.ch.repeat(48)}</div>;
         if (l.t === "feed") return <div key={i} style={{ height: l.n * 6 }} />;
-        if (l.t === "image") return <div key={i} className="pimg"><img src={l.dataUrl} alt="Signature" /></div>;
+        if (l.t === "image") return <div key={i} className={"pimg" + (l.logo ? " logo" : "")}><img src={l.dataUrl} alt={l.logo ? "FLOWER MAN" : "Signature"} /></div>;
         if (l.boldTo) return <div key={i} className={"pl a" + (l.align ?? "l")}><span className="b">{l.text.slice(0, l.boldTo)}</span>{l.text.slice(l.boldTo)}</div>;
         return <div key={i} className={"pl" + (l.bold ? " b" : "") + (l.big ? " big" : "") + " a" + (l.align ?? "l")}>{l.text || " "}</div>;
       })}

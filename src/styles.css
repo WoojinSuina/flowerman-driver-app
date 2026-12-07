@@ -174,3 +174,4 @@ input,textarea{font:inherit;color:inherit}
 .duemath>div{display:flex;justify-content:space-between;padding:6px 0}
 .duemath .duetot{border-top:2px solid var(--ink);margin-top:4px;padding-top:8px;font-weight:800}
 .duemath .duetot b{font-size:22px}
+.pimg.logo img{max-width:80%;max-height:none;width:31ch;display:block;margin:0 auto 4px}

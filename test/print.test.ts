@@ -26,6 +26,7 @@ describe("receipt layout", () => {
     expect(text).toMatch(/Remaining balance:\s+\$0\.00/);
     expect(text).toContain("Invoice #:");
     expect(text).toContain("CUSTOMER COPY");
+    expect(receiptLines(texaco())[0]).toMatchObject({ t: "image", logo: true });
   });
   it("shows retail in its own column between product and price", () => {
     const text = receiptLines(texaco()).map((l) => (l.t === "text" ? l.text : "")).join("\n");

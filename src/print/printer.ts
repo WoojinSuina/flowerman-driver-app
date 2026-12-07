@@ -43,7 +43,7 @@ export async function invoiceBytes(invoices: Invoice[]): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
   for (const inv of invoices) {
     const lines = receiptLines(inv);
-    for (const l of lines) if (l.t === "image" && !images.has(l.dataUrl)) images.set(l.dataUrl, await toMono(l.dataUrl));
+    for (const l of lines) if (l.t === "image" && !images.has(l.dataUrl)) images.set(l.dataUrl, await toMono(l.dataUrl, l.logo ? 440 : 384, l.logo ? 96 : 140));
     parts.push(encode(lines, images));
   }
   const all = new Uint8Array(parts.reduce((t, p) => t + p.length, 0));

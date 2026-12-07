@@ -261,12 +261,15 @@ export default function App() {
               <div><b>{isSalon(stop) ? "Petals delivered" : "Flowers delivered"}</b><small>{editDel ? "Editing delivered amounts" : "Preset amounts, locked"}</small></div>
               <button className={"editbtn" + (editDel ? " on" : "")} onClick={() => setEditDel((x) => !x)}><Icon n={editDel ? "check" : "pen"} s={16} w={2.4} />{editDel ? "Done" : "Edit"}</button>
             </div>
+            <div className="prow g phead"><span /><span>{isSalon(stop) ? "" : "Retail"}</span><span>Cost</span><span>Qty</span></div>
             {carried(products, stop).map((p) => {
               const v = visit.delivered[p.id] ?? 0, pre = stop.preset[p.id] ?? 0;
               return (
-                <div className={"prow" + (editDel ? "" : " locked")} key={p.id}>
-                  <div><div className="pname"><b>{p.name}</b><Sticker c={stop.prices[p.id].retail} /></div><small>{money(stop.prices[p.id].price)} · preset {pre}</small></div>
-                  {editDel ? <Stepper v={v} changed={v !== pre} set={(n) => setQ("delivered", p.id, n)} label={p.name + " delivered"} /> : <span className={"lockq" + (v !== pre ? " changed" : "")}>{v}</span>}
+                <div className={"prow g" + (editDel ? "" : " locked")} key={p.id}>
+                  <div><b>{p.name}</b><small>preset {pre}</small></div>
+                  <span className="stk"><Sticker c={stop.prices[p.id].retail} /></span>
+                  <span className="pcost">{money(stop.prices[p.id].price)}</span>
+                  <span className="qcell">{editDel ? <Stepper v={v} changed={v !== pre} set={(n) => setQ("delivered", p.id, n)} label={p.name + " delivered"} /> : <span className={"lockq" + (v !== pre ? " changed" : "")}>{v}</span>}</span>
                 </div>
               );
             })}
@@ -274,14 +277,17 @@ export default function App() {
               <>
                 <div className="secthead ret"><div><b>Returns (unsold)</b><small>{isConsign(stop) ? "Count what is left from last week's delivery" : "Count what comes back"}</small></div></div>
                 {isConsign(stop) && !stop.lastDrop && <p className="muted">First visit: nothing was left here last week, so nothing to settle.</p>}
+                {returnable(products, stop).length > 0 && <div className="prow g phead"><span /><span>Retail</span><span>Cost</span><span>Return</span></div>}
                 {returnable(products, stop).map((p) => {
                   const r = visit.returned[p.id] ?? 0;
                   const last = stop.lastDrop?.qty[p.id] ?? 0;
                   const price = stop.lastDrop?.prices[p.id]?.price ?? stop.prices[p.id]?.price ?? 0;
                   return (
-                    <div className="prow" key={p.id}>
-                      <div><div className="pname"><b>{p.name}</b><Sticker c={stop.lastDrop?.prices[p.id]?.retail ?? stop.prices[p.id]?.retail} /></div><small>{isConsign(stop) ? `left last week ${last} · sold ${Math.max(0, last - r)}` : `credit ${money(price)} each`}</small></div>
-                      <Stepper v={r} max={maxReturn(stop, p.id)} set={(n) => setQ("returned", p.id, n)} label={p.name + " returned"} />
+                    <div className="prow g" key={p.id}>
+                      <div><b>{p.name}</b>{isConsign(stop) && <small>last week {last}</small>}</div>
+                      <span className="stk"><Sticker c={stop.lastDrop?.prices[p.id]?.retail ?? stop.prices[p.id]?.retail} /></span>
+                      <span className="pcost">{money(price)}</span>
+                      <span className="qcell"><Stepper v={r} max={maxReturn(stop, p.id)} set={(n) => setQ("returned", p.id, n)} label={p.name + " returned"} /></span>
                     </div>
                   );
                 })}

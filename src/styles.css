@@ -150,3 +150,10 @@ input,textarea{font:inherit;color:inherit}
 .sumrow{padding-right:0}
 .sumrow.c4{grid-template-columns:minmax(0,1.4fr) 66px minmax(0,.9fr) minmax(0,1.05fr) minmax(0,1.05fr)}
 .sumhead .hl{font-size:11.5px;letter-spacing:-.01em;padding-left:2px;padding-right:2px}
+.prow.g{display:grid;grid-template-columns:minmax(0,1fr) 72px 52px 118px;gap:5px;align-items:center}.prow.g b{font-size:16px}
+.prow.g .stk{text-align:center}.prow.g .stk .sticker{font-size:15px;padding:3px 6px;min-width:66px}
+.prow.g .pcost{text-align:center;color:var(--mut);font-size:14px}
+.prow.g .qcell{display:flex;justify-content:center}
+.prow.g .stepper button{width:40px;height:44px}.prow.g .stepper b{min-width:30px}
+.prow.phead{border-bottom:0;padding:2px 2px 0;font-size:11px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+.prow.phead span{text-align:center}

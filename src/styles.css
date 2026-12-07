@@ -66,7 +66,7 @@ input,textarea{font:inherit;color:inherit}
 .totals .due{background:var(--g);color:#fff}.totals .due small{color:#e6f2ea}
 .sumtbl{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
 .sumrow{display:grid;grid-template-columns:2fr 1fr 1fr;padding:8px 10px;border-bottom:1px solid var(--line);align-items:center}
-.sumrow.c3{grid-template-columns:minmax(0,2.6fr) minmax(0,1fr) minmax(0,1fr)}.sumrow.c4{grid-template-columns:minmax(0,2.4fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,.9fr)}.sumrow.c5{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,.7fr) minmax(0,.7fr)}.sumrow .cost{text-align:center;color:var(--mut);font-size:14px}.sumrow{gap:4px}
+.sumrow.c3{grid-template-columns:minmax(0,1.6fr) 70px minmax(0,1fr) minmax(0,1fr)}.sumrow.c4{grid-template-columns:minmax(0,1.5fr) 70px minmax(0,1fr) minmax(0,.9fr) minmax(0,.9fr)}.sumrow.c5{grid-template-columns:minmax(0,1.4fr) 66px minmax(0,1fr) minmax(0,.6fr) minmax(0,.6fr) minmax(0,.6fr)}.sumrow .stk{text-align:center}.prow .pname{gap:8px;flex-wrap:wrap}.sumrow .cost{text-align:center;color:var(--mut);font-size:14px}.sumrow{gap:4px}
 .sumrow b{text-align:center;font-size:18px}
 .sumhead{background:#f6f8f7;font-size:12px;font-weight:800;color:var(--mut)}.sumhead span:not(:first-child){text-align:center}
 .sumcap{background:var(--gt);color:var(--g2);font-weight:800;font-size:13px;padding:6px 10px}
@@ -138,6 +138,6 @@ input,textarea{font:inherit;color:inherit}
 @keyframes wave{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(8deg)}}
 @keyframes float{0%{opacity:0;transform:translateY(10px)}20%{opacity:1}100%{opacity:0;transform:translateY(-40px)}}
 .pname{display:flex;align-items:center;gap:10px;min-width:0}
-.sticker{flex:none;display:inline-grid;place-items:center;min-width:84px;padding:5px 8px;border-radius:8px;background:#fde047;color:#111;font-weight:900;font-size:17px;border:2px solid #ca8a04;box-shadow:0 1px 0 rgba(0,0,0,.15);letter-spacing:-.01em}
+.sticker{flex:none;display:inline-grid;place-items:center;min-width:0;padding:4px 8px;border-radius:8px;background:#fde047;color:#111;font-weight:900;font-size:17px;border:2px solid #ca8a04;box-shadow:0 1px 0 rgba(0,0,0,.15);letter-spacing:-.01em}
 .sticker.sm{min-width:62px;font-size:13px;padding:2px 6px;border-width:1.5px;border-radius:6px}
 .sumrow .pname{gap:6px}

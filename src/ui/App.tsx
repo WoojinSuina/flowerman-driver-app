@@ -265,7 +265,7 @@ export default function App() {
               const v = visit.delivered[p.id] ?? 0, pre = stop.preset[p.id] ?? 0;
               return (
                 <div className={"prow" + (editDel ? "" : " locked")} key={p.id}>
-                  <div className="pname"><Sticker c={stop.prices[p.id].retail} /><div><b>{p.name}</b><small>{money(stop.prices[p.id].price)} · preset {pre}</small></div></div>
+                  <div><div className="pname"><b>{p.name}</b><Sticker c={stop.prices[p.id].retail} /></div><small>{money(stop.prices[p.id].price)} · preset {pre}</small></div>
                   {editDel ? <Stepper v={v} changed={v !== pre} set={(n) => setQ("delivered", p.id, n)} label={p.name + " delivered"} /> : <span className={"lockq" + (v !== pre ? " changed" : "")}>{v}</span>}
                 </div>
               );
@@ -280,7 +280,7 @@ export default function App() {
                   const price = stop.lastDrop?.prices[p.id]?.price ?? stop.prices[p.id]?.price ?? 0;
                   return (
                     <div className="prow" key={p.id}>
-                      <div className="pname"><Sticker c={stop.lastDrop?.prices[p.id]?.retail ?? stop.prices[p.id]?.retail} /><div><b>{p.name}</b><small>{isConsign(stop) ? `left last week ${last} · sold ${Math.max(0, last - r)}` : `credit ${money(price)} each`}</small></div></div>
+                      <div><div className="pname"><b>{p.name}</b><Sticker c={stop.lastDrop?.prices[p.id]?.retail ?? stop.prices[p.id]?.retail} /></div><small>{isConsign(stop) ? `left last week ${last} · sold ${Math.max(0, last - r)}` : `credit ${money(price)} each`}</small></div>
                       <Stepper v={r} max={maxReturn(stop, p.id)} set={(n) => setQ("returned", p.id, n)} label={p.name + " returned"} />
                     </div>
                   );
@@ -489,12 +489,12 @@ function SignSummary({ stop, visit, products }: { stop: StopPlan; visit: Visit; 
       <div className="sumtbl">
         {ret.length > 0 && <>
           <div className="sumcap">Last week's delivery</div>
-          <div className="sumrow c5 sumhead"><span>Flower</span><span>Cost</span><span>Left</span><span>Back</span><span>Sold</span></div>
-          {ret.map((p) => { const l = stop.lastDrop?.qty[p.id] ?? 0, r = visit.returned[p.id] ?? 0; return <div className="sumrow c5" key={p.id}><span className="pname"><Sticker c={lp(p.id)?.retail} small />{p.name}</span><Cost c={lp(p.id)?.price ?? 0} /><b>{l}</b><b>{r}</b><b>{Math.max(0, l - r)}</b></div>; })}
+          <div className="sumrow c5 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span>Left</span><span>Back</span><span>Sold</span></div>
+          {ret.map((p) => { const l = stop.lastDrop?.qty[p.id] ?? 0, r = visit.returned[p.id] ?? 0; return <div className="sumrow c5" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={lp(p.id)?.retail} small /></span><Cost c={lp(p.id)?.price ?? 0} /><b>{l}</b><b>{r}</b><b>{Math.max(0, l - r)}</b></div>; })}
         </>}
         <div className="sumcap">Today's delivery (paid next visit)</div>
-        <div className="sumrow c3 sumhead"><span>Flower</span><span>Cost</span><span>Delivered</span></div>
-        {del.map((p) => <div className="sumrow c3" key={p.id}><span className="pname"><Sticker c={stop.prices[p.id].retail} small />{p.name}</span><Cost c={stop.prices[p.id].price} /><b>{visit.delivered[p.id]}</b></div>)}
+        <div className="sumrow c3 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span>Delivered</span></div>
+        {del.map((p) => <div className="sumrow c3" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} /><b>{visit.delivered[p.id]}</b></div>)}
       </div>
     );
   }
@@ -503,8 +503,8 @@ function SignSummary({ stop, visit, products }: { stop: StopPlan; visit: Visit; 
   const cls = "sumrow " + (ret ? "c4" : "c3");
   return (
     <div className="sumtbl">
-      <div className={cls + " sumhead"}><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>Cost</span><span>Delivered</span>{ret && <span>Returned</span>}</div>
-      {rows.map((p) => <div className={cls} key={p.id}><span className="pname"><Sticker c={stop.prices[p.id].retail} small />{p.name}</span><Cost c={stop.prices[p.id].price} /><b>{visit.delivered[p.id] ?? 0}</b>{ret && <b>{!p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b>}</div>)}
+      <div className={cls + " sumhead"}><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>{isSalon(stop) ? "" : "Retail"}</span><span>Cost</span><span>Delivered</span>{ret && <span>Returned</span>}</div>
+      {rows.map((p) => <div className={cls} key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} /><b>{visit.delivered[p.id] ?? 0}</b>{ret && <b>{!p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b>}</div>)}
     </div>
   );
 }

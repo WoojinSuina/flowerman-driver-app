@@ -46,6 +46,20 @@ describe("receipt layout", () => {
   });
 });
 
+describe("consignment settled receipt", () => {
+  it("has Product, Retail, Cost, Del, Back, Amount and no Sold column", () => {
+    const s22 = B.stops.find((s) => s.store.num === 22)!;
+    const v = { ...freshVisit(B.id, s22), returned: { rose: 4 }, payment: { method: "cash" as const, paid: 1, note: "" } };
+    const [settle] = makeInvoices({ bundle: B, stop: s22, visit: v, driver: "", deviceId: "p", now: "t", invoiceNo: "P001", existing: {} });
+    const lines = receiptLines(settle).filter((l) => l.t === "text").map((l: any) => l.text);
+    const head = lines.find((t) => t.startsWith("Product"))!;
+    expect(head).toMatch(/^Product\s+Retail\s+Cost\s+Del\s+Back\s+Amount$/);
+    expect(lines.join("\n")).not.toMatch(/Sold/);
+    expect(lines.find((t) => t.startsWith("Rose "))).toMatch(/^Rose\s+\$3\.99\s+\$2\.79\s+10\s+4\s+\$16\.74$/);
+    for (const t of lines) expect(t.length).toBeLessThanOrEqual(48);
+  });
+});
+
 describe("ESC/POS bytes", () => {
   it("starts with printer reset and contains the text", () => {
     const b = encode([{ t: "text", text: "HELLO", bold: true }]);

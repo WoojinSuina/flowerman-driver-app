@@ -27,6 +27,11 @@ describe("receipt layout", () => {
     expect(text).toContain("Invoice #:");
     expect(text).toContain("CUSTOMER COPY");
   });
+  it("shows the retail price under returned flowers too", () => {
+    const text = receiptLines(texaco()).map((l) => (l.t === "text" ? l.text : "")).join("\n");
+    const credit = text.slice(text.indexOf("RETURNS / CREDIT"));
+    expect(credit).toMatch(/Rose\s+\$2\.79\s+6\s+\$16\.74\n  Retail \$3\.99/);
+  });
   it("prints the change reason on the receipt", () => {
     const inv = texaco();
     inv.payment = { method: "cash", paid: 3000, note: "Store will pay the rest next week" };

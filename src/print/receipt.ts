@@ -134,7 +134,10 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
       if (!rets.length) push(T("No returns"));
       else {
         push(T(cols(["Product", "Price", "Qty", "Credit"], C4)));
-        rets.forEach((l) => push(T(cols([l.name, money(l.price), String(l.returned), money(l.returned * l.price)], C4))));
+        rets.forEach((l) => {
+          push(T(cols([l.name, money(l.price), String(l.returned), money(l.returned * l.price)], C4)));
+          if (l.retail) push(T("  Retail " + money(l.retail)));
+        });
       }
       total("Total credit:", inv.totals.credit);
     }

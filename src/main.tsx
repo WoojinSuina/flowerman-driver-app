@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import Dexie from "dexie";
 import "./styles.css";
+import "./ui/receipt.css";
 
 /** Some browsers (private mode, embedded previews) block storage. Fall back to memory so practice still works. */
 async function storageWorks() {

@@ -1,0 +1,9 @@
+{
+  // FLOWERMAN office server. Deployed by .github/workflows/office.yml
+  "name": "flowerman-office",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist-office", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "flowerman", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "server/migrations" }],
+  "observability": { "enabled": true }
+}

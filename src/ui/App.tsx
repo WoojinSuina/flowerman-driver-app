@@ -7,7 +7,7 @@ import {
 } from "../domain/invoice";
 import { sampleBundle } from "../domain/sample";
 import { clearPractice, db, DEFAULT_BLOCK, FIRST_APP_INVOICE, getSettings, nextInvoiceNo, numbersLeft, saveCount, saveInvoices, saveSettings, type Settings } from "../data/db";
-import { onSync, refreshWaiting, startAutoSync, syncNow, type SyncState } from "../data/sync";
+import { connectOffice, fetchBundle, listRoutes, onSync, refreshWaiting, startAutoSync, syncNow, type RouteChoice, type SyncState } from "../data/sync";
 import { canPrint, findPrinters, printInvoices, testPrint, type PrinterChoice } from "../print/printer";
 import { receiptLines } from "../print/receipt";
 import { Bunny, Icon, Modal, ReceiptView, SigPad, Stepper } from "./bits";
@@ -93,20 +93,35 @@ export default function App() {
     await openBundle((await db.bundles.get(b.id))!);
   };
 
-  const downloadRoute = async () => {
-    const s = settings!;
+  const [choices, setChoices] = useState<RouteChoice[] | null>(null);
+  const getRoute = async (routeId: string) => {
     setBusy("Downloading today's route…");
     try {
-      const url = `${s.serverUrl.replace(/\/$/, "")}/api/route-bundle?device=${encodeURIComponent(s.deviceId)}&date=${todayISO()}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error();
-      const b = (await res.json()) as RouteBundle;
+      const b = await fetchBundle(routeId, todayISO());
       b.downloadedAt = new Date().toISOString();
-      await db.bundles.put(b);
+      const had = await db.bundles.get(b.id);
+      // Never overwrite a route the driver already started today.
+      if (!had) await db.bundles.put(b);
+      setChoices(null);
       await loadBundles();
-    } catch {
-      setErr("Couldn't download the route. Check the phone has signal and try again.");
+      setSettings(await getSettings());
+      await openBundle((await db.bundles.get(b.id))!);
+    } catch (e) {
+      setErr("Couldn't download the route. " + (e as Error).message);
     } finally { setBusy(null); }
+  };
+  const downloadRoute = async () => {
+    setBusy("Looking up routes…");
+    try {
+      const list = await listRoutes();
+      setBusy(null);
+      if (list.length === 0) return setErr("The office has no routes yet.");
+      if (list.length === 1) return void (await getRoute(list[0].id));
+      setChoices(list);
+    } catch (e) {
+      setBusy(null);
+      setErr("Couldn't download the route. " + (e as Error).message);
+    }
   };
 
   /* ---------- current stop ---------- */
@@ -218,9 +233,18 @@ export default function App() {
             <div className="lbl">Which route are you driving today?</div>
             {bundles.filter((b) => !allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done={false} onClick={() => openBundle(b)} />)}
             {bundles.length === 0 && <p className="muted">No route on this phone yet. Download today's route while you still have signal.</p>}
-            {settings.serverUrl
-              ? <button className="btn ghost" onClick={downloadRoute}><Icon n="download" s={20} />Download today's route</button>
-              : <button className="btn ghost" onClick={loadSample}><Icon n="download" s={20} />Load the sample route (practice)</button>}
+            {choices && <>
+              <div className="lbl">Pick today's route</div>
+              {choices.map((r) => (
+                <button key={r.id} className="storecard" onClick={() => void getRoute(r.id)}>
+                  <span className="snum"><Icon n="download" s={20} /></span><span className="sinfo"><b>{r.name}</b><small>{r.stops} stops</small></span>
+                </button>
+              ))}
+            </>}
+            {settings.serverUrl && settings.phoneKey && !choices
+              ? <button className="btn" onClick={downloadRoute}><Icon n="download" s={20} />Download today's route</button>
+              : null}
+            <button className="btn ghost" onClick={loadSample}><Icon n="download" s={20} />Load the sample route (practice)</button>
             {bundles.some((b) => allDone[b.id]) && <div className="finhead">Finished</div>}
             {bundles.filter((b) => allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done onClick={() => openBundle(b)} />)}
             <button className="btn link" onClick={() => go("settings")}><Icon n="gear" s={18} />Settings and printer</button>
@@ -588,6 +612,9 @@ function MoneyCountScreen({ bundle, invoices, prev, onSave }: { bundle: RouteBun
 function SettingsScreen({ settings, sync, onChange }: { settings: Settings; sync: SyncState | null; onChange: (p: Partial<Omit<Settings, "k">>) => Promise<void> }) {
   const [driver, setDriver] = useState(settings.driver);
   const [server, setServer] = useState(settings.serverUrl);
+  const [key, setKey] = useState(settings.phoneKey);
+  const [connecting, setConnecting] = useState(false);
+  const [officeMsg, setOfficeMsg] = useState<string | null>(null);
   const [found, setFound] = useState<PrinterChoice[] | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [startNo, setStartNo] = useState(String(settings.block?.next ?? FIRST_APP_INVOICE));
@@ -625,15 +652,29 @@ function SettingsScreen({ settings, sync, onChange }: { settings: Settings; sync
         <h3>Invoice numbers</h3>
         <p className="muted">App invoices have 7 digits (from 1000001), so they never match the old 6-digit paper invoices.</p>
         {b ? <p>Next number <b>{b.next}</b> · {numbersLeft(b).toLocaleString()} left on this phone (up to {b.end})</p> : <p>Not set up yet.</p>}
+        {b?.fromOffice ? <p className="tiny">The office gave this phone its own range, so no other phone uses these numbers.</p> : <>
         <label className="field"><span>Start this phone at</span><input inputMode="numeric" value={startNo} onChange={(e) => setStartNo(e.target.value.replace(/[^0-9]/g, ""))} /></label>
         {!startOk && <small className="paidhint bad">Use a 7-digit number from 1000001.</small>}
         <button className="btn ghost" disabled={!startOk || startN === b?.next} onClick={() => onChange({ block: { start: startN, end: Math.max(startN, Math.min(9_999_999, startN + 4998)), next: startN } })}>Save starting number</button>
         <p className="tiny">With more than one phone, each phone gets its own range so two drivers never use the same number.</p>
+        </>}
       </section>
       <section>
         <h3>Office connection</h3>
         <p className="muted">{sync?.waiting ? `${sync.waiting} item(s) saved on this phone, waiting to send.` : "Nothing waiting to send."}{sync?.lastError ? " Last try: " + sync.lastError : ""}</p>
-        <label className="field"><span>Office server address</span><input value={server} placeholder="Not set up yet" onChange={(e) => setServer(e.target.value)} onBlur={() => onChange({ serverUrl: server.trim() })} /></label>
+        <label className="field"><span>Office address</span><input value={server} inputMode="url" autoCapitalize="off" placeholder="https://…" onChange={(e) => setServer(e.target.value)} /></label>
+        <label className="field"><span>Phone code (from the office, Phones page)</span><input value={key} autoCapitalize="off" onChange={(e) => setKey(e.target.value)} /></label>
+        <button className="btn ghost" disabled={!server.trim() || !key.trim() || connecting} onClick={async () => {
+          setConnecting(true); setOfficeMsg(null);
+          try {
+            await onChange({ serverUrl: server.trim(), phoneKey: key.trim() });
+            await connectOffice();
+            await onChange({});
+            setOfficeMsg("Connected to the office.");
+            void syncNow();
+          } catch (e) { setOfficeMsg((e as Error).message); } finally { setConnecting(false); }
+        }}><Icon n="sync" s={18} />{connecting ? "Connecting…" : "Connect"}</button>
+        {officeMsg && <p className="note">{officeMsg}</p>}
         <button className="btn ghost" disabled={!settings.serverUrl} onClick={() => void syncNow()}><Icon n="sync" s={18} />Send now</button>
       </section>
       <section>

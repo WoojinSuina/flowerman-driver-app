@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p server && vite build",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "office:build": "vite build -c vite.office.config.ts",
+    "office:dev": "vite -c vite.office.config.ts",
+    "server:dev": "wrangler d1 migrations apply flowerman --local && wrangler dev"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.3",
@@ -19,6 +22,7 @@
   "devDependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
+    "@cloudflare/workers-types": "^5.20261203.1",
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.3.1",
@@ -26,6 +30,7 @@
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
   }
 }

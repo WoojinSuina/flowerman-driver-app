@@ -6,7 +6,8 @@ import Dexie, { type Table } from "dexie";
 import type { Invoice, MoneyCount, RouteBundle, Visit } from "../domain/types";
 import type { PrinterChoice } from "../print/printer";
 
-export interface NumberBlock { start: number; end: number; next: number }
+/** fromOffice: the office handed out this range, so no other phone has it. */
+export interface NumberBlock { start: number; end: number; next: number; fromOffice?: boolean }
 
 export interface Settings {
   k: "main";
@@ -15,6 +16,8 @@ export interface Settings {
   printer: PrinterChoice | null;
   block: NumberBlock | null;
   serverUrl: string;
+  /** Phone code from the office (Phones page). Sent with every request. */
+  phoneKey: string;
 }
 
 export interface OutboxItem {
@@ -56,8 +59,8 @@ const rid = () =>
 
 export async function getSettings(): Promise<Settings> {
   const s = await db.settings.get("main");
-  if (s) return s;
-  const fresh: Settings = { k: "main", deviceId: "phone-" + rid(), driver: "", printer: null, block: null, serverUrl: "" };
+  if (s) return { ...s, phoneKey: s.phoneKey ?? "" };
+  const fresh: Settings = { k: "main", deviceId: "phone-" + rid(), driver: "", printer: null, block: null, serverUrl: "", phoneKey: "" };
   await db.settings.put(fresh);
   return fresh;
 }

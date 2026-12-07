@@ -50,3 +50,11 @@ cd android && ./gradlew assembleDebug  # needs the Android SDK
 - Office system (routes, stores, prices, presets, reports) and the office server. The phone already
   speaks a simple sync contract, described at the top of `src/data/sync.ts`.
 - Rose petal unit and price are placeholders ($15/bag) until confirmed.
+
+## Office system (server + website)
+
+- `server/worker.ts`: Cloudflare Worker. Phones sync invoices and money counts, download route bundles and get their own invoice-number blocks (header `x-fm-key` = phone code). The office website logs in with `OFFICE_PASSWORD`.
+- `server/migrations/`: D1 (SQLite) tables. Every invoice line is kept; corrected invoices replace their lines and keep the old version in the invoice's history.
+- `src/office/`: office website (Routes, Stores, Products & prices, Invoices, Money counts, Sales & profit, Phones). Built with `npm run office:build` into `dist-office/`.
+- Local: put `OFFICE_PASSWORD=…` and `PHONE_KEY=…` in `.dev.vars`, run `npm run office:build && npm run server:dev`, open http://localhost:8787.
+- Deploy: `.github/workflows/office.yml` on every push to main, once the repository has the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `OFFICE_PASSWORD`. It creates the database on the first run and makes the phone code automatically.

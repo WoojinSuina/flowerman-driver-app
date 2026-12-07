@@ -1,0 +1,56 @@
+name: Deploy office website
+# Builds the office website and server and puts them on Cloudflare (free plan).
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, OFFICE_PASSWORD
+# The phone code (PHONE_KEY) is made automatically on the first deploy; see it in the office under Phones.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: office-deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Cloudflare isn't connected yet (secrets missing), so the office was not deployed."
+            echo "SKIP=1" >> $GITHUB_ENV
+          fi
+      - uses: actions/checkout@v4
+        if: env.SKIP != '1'
+      - uses: actions/setup-node@v4
+        if: env.SKIP != '1'
+        with: { node-version: 22, cache: npm }
+      - if: env.SKIP != '1'
+        run: npm ci
+      - if: env.SKIP != '1'
+        run: npm test
+      - if: env.SKIP != '1'
+        run: npx vite build -c vite.office.config.ts
+      - name: Database
+        if: env.SKIP != '1'
+        run: |
+          node scripts/cf-setup.mjs
+          npx wrangler d1 migrations apply flowerman --remote
+      - name: Deploy
+        if: env.SKIP != '1'
+        run: npx wrangler deploy
+      - name: Secrets
+        if: env.SKIP != '1'
+        env:
+          OFFICE_PASSWORD: ${{ secrets.OFFICE_PASSWORD }}
+        run: |
+          have=$(npx wrangler secret list --format json 2>/dev/null || echo "[]")
+          if [ -n "$OFFICE_PASSWORD" ]; then printf '%s' "$OFFICE_PASSWORD" | npx wrangler secret put OFFICE_PASSWORD; else echo "::warning::OFFICE_PASSWORD secret is missing, so nobody can log in yet."; fi
+          if ! echo "$have" | grep -q '"PHONE_KEY"'; then
+            key=$(node -e "console.log(require('crypto').randomBytes(6).toString('hex'))")
+            printf '%s' "$key" | npx wrangler secret put PHONE_KEY
+          fi
+          if ! echo "$have" | grep -q '"SESSION_SECRET"'; then
+            node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))" | npx wrangler secret put SESSION_SECRET
+          fi

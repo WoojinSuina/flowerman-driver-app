@@ -7,3 +7,6 @@ android/build/
 android/local.properties
 *.apk
 dist-demo/
+.dev.vars
+.wrangler/
+dist-office/

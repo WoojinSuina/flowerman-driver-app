@@ -481,26 +481,30 @@ function StopCard({ s, n, next, done, fixing, onClick }: { s: StopPlan; n: numbe
 
 function SignSummary({ stop, visit, products }: { stop: StopPlan; visit: Visit; products: RouteBundle["products"] }) {
   const del = carried(products, stop).filter((p) => (visit.delivered[p.id] ?? 0) > 0);
+  const Cost = ({ c }: { c: number }) => <span className="cost">{money(c)}</span>;
   if (isConsign(stop)) {
     const ret = returnable(products, stop);
+    const lp = (id: string) => stop.lastDrop?.prices[id] ?? stop.prices[id];
     return (
       <div className="sumtbl">
         {ret.length > 0 && <>
           <div className="sumcap">Last week's delivery</div>
-          <div className="sumrow c4 sumhead"><span>Flower</span><span>Left</span><span>Back</span><span>Sold</span></div>
-          {ret.map((p) => { const l = stop.lastDrop?.qty[p.id] ?? 0, r = visit.returned[p.id] ?? 0; return <div className="sumrow c4" key={p.id}><span className="pname"><Sticker c={stop.lastDrop?.prices[p.id]?.retail ?? stop.prices[p.id]?.retail} small />{p.name}</span><b>{l}</b><b>{r}</b><b>{Math.max(0, l - r)}</b></div>; })}
+          <div className="sumrow c5 sumhead"><span>Flower</span><span>Cost</span><span>Left</span><span>Back</span><span>Sold</span></div>
+          {ret.map((p) => { const l = stop.lastDrop?.qty[p.id] ?? 0, r = visit.returned[p.id] ?? 0; return <div className="sumrow c5" key={p.id}><span className="pname"><Sticker c={lp(p.id)?.retail} small />{p.name}</span><Cost c={lp(p.id)?.price ?? 0} /><b>{l}</b><b>{r}</b><b>{Math.max(0, l - r)}</b></div>; })}
         </>}
         <div className="sumcap">Today's delivery (paid next visit)</div>
-        <div className="sumrow sumhead"><span>Flower</span><span>Delivered</span><span /></div>
-        {del.map((p) => <div className="sumrow" key={p.id}><span className="pname"><Sticker c={stop.prices[p.id].retail} small />{p.name}</span><b>{visit.delivered[p.id]}</b><span /></div>)}
+        <div className="sumrow c3 sumhead"><span>Flower</span><span>Cost</span><span>Delivered</span></div>
+        {del.map((p) => <div className="sumrow c3" key={p.id}><span className="pname"><Sticker c={stop.prices[p.id].retail} small />{p.name}</span><Cost c={stop.prices[p.id].price} /><b>{visit.delivered[p.id]}</b></div>)}
       </div>
     );
   }
   const rows = carried(products, stop).filter((p) => (visit.delivered[p.id] ?? 0) > 0 || (visit.returned[p.id] ?? 0) > 0);
+  const ret = hasReturns(stop);
+  const cls = "sumrow " + (ret ? "c4" : "c3");
   return (
     <div className="sumtbl">
-      <div className="sumrow sumhead"><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>Delivered</span><span>{hasReturns(stop) ? "Returned" : ""}</span></div>
-      {rows.map((p) => <div className="sumrow" key={p.id}><span className="pname"><Sticker c={stop.prices[p.id].retail} small />{p.name}</span><b>{visit.delivered[p.id] ?? 0}</b><b>{hasReturns(stop) && !p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b></div>)}
+      <div className={cls + " sumhead"}><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>Cost</span><span>Delivered</span>{ret && <span>Returned</span>}</div>
+      {rows.map((p) => <div className={cls} key={p.id}><span className="pname"><Sticker c={stop.prices[p.id].retail} small />{p.name}</span><Cost c={stop.prices[p.id].price} /><b>{visit.delivered[p.id] ?? 0}</b>{ret && <b>{!p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b>}</div>)}
     </div>
   );
 }

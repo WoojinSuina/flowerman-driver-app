@@ -17,7 +17,7 @@ export type RLine =
 
 export const BUSINESS = {
   name: "FLOWER MAN",
-  lines: ["1915 Peters Rd #304", "Irving, TX 75061", "(972) 438-1074"],
+  lines: ["1915 Peters Rd #304", "Irving, TX 75061", "(972) 922-2344"],
 };
 
 /** Thermal printers only know plain ASCII in the default code page. */

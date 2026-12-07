@@ -98,7 +98,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   rule("=");
 
   const delivered = (title: string) => {
-    push(T(title, { bold: true }), T(cols(["Product", "Cost", "Qty", "Amount"], C4)));
+    push(T(title, { bold: true }), T(cols(["Product", "Price", "Qty", "Amount"], C4)));
     inv.lines.filter((l) => l.delivered > 0).forEach((l) => {
       push(T(cols([l.name, money(l.price), String(l.delivered), money(l.delivered * l.price)], C4), { bold: false }));
       if (l.retail) push(T("  Retail " + money(l.retail)));
@@ -133,7 +133,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
       const rets = inv.lines.filter((l) => l.returned > 0);
       if (!rets.length) push(T("No returns"));
       else {
-        push(T(cols(["Product", "Cost", "Qty", "Credit"], C4)));
+        push(T(cols(["Product", "Price", "Qty", "Credit"], C4)));
         rets.forEach((l) => push(T(cols([l.name, money(l.price), String(l.returned), money(l.returned * l.price)], C4))));
       }
       total("Total credit:", inv.totals.credit);
@@ -145,7 +145,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
     push(T("DELIVERED - RETURNED - SOLD", { bold: true }), T(cols(["Product", "Del", "Back", "Sold", "Amount"], C5)));
     inv.lines.forEach((l) => {
       push(T(cols([l.name, String(l.lastDelivered ?? 0), String(l.returned), String(l.sold ?? 0), money((l.sold ?? 0) * l.price)], C5)));
-      push(T("  Cost " + money(l.price) + " each"));
+      push(T("  " + money(l.price) + " each"));
     });
     total("Total sold:", inv.totals.sold);
     payment();

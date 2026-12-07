@@ -66,7 +66,7 @@ input,textarea{font:inherit;color:inherit}
 .totals .due{background:var(--g);color:#fff}.totals .due small{color:#e6f2ea}
 .sumtbl{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
 .sumrow{display:grid;grid-template-columns:2fr 1fr 1fr;padding:8px 10px;border-bottom:1px solid var(--line);align-items:center}
-.sumrow.c4{grid-template-columns:2fr 1.2fr 1fr 1fr}.sumrow.c5{grid-template-columns:1.8fr 1.2fr .8fr .8fr .8fr}.sumrow .cost{text-align:center;color:var(--mut);font-size:14px}
+.sumrow.c4{grid-template-columns:2fr 1fr 1fr 1fr}
 .sumrow b{text-align:center;font-size:18px}
 .sumhead{background:#f6f8f7;font-size:12px;font-weight:800;color:var(--mut)}.sumhead span:not(:first-child){text-align:center}
 .sumcap{background:var(--gt);color:var(--g2);font-weight:800;font-size:13px;padding:6px 10px}

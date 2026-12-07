@@ -157,3 +157,16 @@ input,textarea{font:inherit;color:inherit}
 .prow.g .stepper button{width:40px;height:44px}.prow.g .stepper b{min-width:30px}
 .prow.phead{border-bottom:0;padding:2px 2px 0;font-size:11px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
 .prow.phead span{text-align:center}
+/* Finger-size targets: everything you tap is at least 48px (Android's recommended size). */
+.back{width:48px;height:48px}
+.syncpill{min-height:44px;padding:8px 12px}
+.btn.link{min-height:48px}
+.editbtn{min-height:48px;padding:8px 14px}
+.asknot{min-height:48px;padding:10px 20px}
+.fixlink{min-height:48px;padding:10px}
+.sigfoot{padding:0 0 0 10px}.sigfoot button{min-height:48px;min-width:64px;padding:0 14px}
+.paidrow input{min-height:44px}
+.stepper{gap:6px}
+.prow.g{grid-template-columns:minmax(0,1fr) 66px 50px 136px}
+.prow.g .stk .sticker{min-width:60px;font-size:14px;padding:3px 5px}
+.prow.g .stepper button{width:48px;height:48px}.prow.g .stepper b{min-width:28px}

@@ -1,0 +1,171 @@
+/**
+ * Receipt layout for an 80mm thermal printer: 48 characters per line in the normal font.
+ * The same line list drives the printer (escpos.ts) and the on-screen preview, so what you
+ * see on the phone is what prints.
+ */
+import type { Invoice } from "../domain/types";
+import { money, usDate } from "../domain/money";
+import { paidAmount } from "../domain/invoice";
+
+export const WIDTH = 48;
+
+export type RLine =
+  | { t: "text"; text: string; align?: "l" | "c" | "r"; bold?: boolean; big?: boolean }
+  | { t: "rule"; ch: "-" | "=" }
+  | { t: "image"; dataUrl: string }
+  | { t: "feed"; n: number };
+
+export const BUSINESS = {
+  name: "FLOWER MAN",
+  lines: ["1915 Peters Rd #304", "Irving, TX 75061", "(972) 438-1074"],
+};
+
+/** Thermal printers only know plain ASCII in the default code page. */
+export const ascii = (s: string) =>
+  s
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/…/g, "...")
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "");
+
+export const wrap = (s: string, w = WIDTH): string[] => {
+  const out: string[] = [];
+  for (const para of ascii(s).split("\n")) {
+    let line = "";
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      if (word.length > w) {
+        if (line) out.push(line), (line = "");
+        for (let i = 0; i < word.length; i += w) out.push(word.slice(i, i + w));
+        continue;
+      }
+      if (!line) line = word;
+      else if (line.length + 1 + word.length <= w) line += " " + word;
+      else out.push(line), (line = word);
+    }
+    if (line) out.push(line);
+  }
+  return out;
+};
+
+const fit = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
+export const lr = (l: string, r: string, w = WIDTH) => {
+  l = ascii(l); r = ascii(r);
+  const room = w - r.length - 1;
+  return fit(l, Math.max(0, room)).padEnd(Math.max(0, room)) + " " + r;
+};
+/** Columns: first is left-aligned, the rest right-aligned. */
+export const cols = (vals: string[], widths: number[]) =>
+  vals.map((v, i) => (i === 0 ? fit(ascii(v), widths[i]).padEnd(widths[i]) : fit(ascii(v), widths[i]).padStart(widths[i]))).join("");
+
+const T = (text: string, o: Partial<Extract<RLine, { t: "text" }>> = {}): RLine => ({ t: "text", text: ascii(text), ...o });
+const METHOD: Record<string, string> = { cash: "Cash", check: "Check", mo: "Money Order", none: "Not paid" };
+
+const C4 = [22, 9, 6, 11]; // product, price, qty, amount
+const C5 = [17, 6, 6, 7, 12]; // product, delivered, back, sold, amount
+
+export interface ReceiptOpts {
+  preview?: boolean; // office preview before the stop: not printed yet
+}
+
+export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
+  const L: RLine[] = [];
+  const push = (...x: RLine[]) => L.push(...x);
+  const rule = (ch: "-" | "=" = "-") => push({ t: "rule", ch });
+  const total = (label: string, v: number) => push(T(lr("", `${label} ${money(v)}`), { bold: true }));
+
+  push(T(BUSINESS.name, { align: "c", big: true, bold: true }));
+  BUSINESS.lines.forEach((l) => push(T(l, { align: "c" })));
+  rule();
+
+  if (inv.correction) {
+    push(T("*** CORRECTED RECEIPT ***", { align: "c", bold: true }));
+    wrap("Replaces the receipt printed earlier for this invoice. Throw the old one away.").forEach((l) => push(T(l)));
+    wrap("Reason: " + inv.correction.reason).forEach((l) => push(T(l)));
+    rule();
+  }
+  if (inv.kind === "consign-settle") push(T("CONSIGNMENT - LAST WEEK'S INVOICE", { align: "c", bold: true }), T("SETTLED", { align: "c", bold: true }));
+  if (inv.kind === "consign-drop") push(T("CONSIGNMENT - DELIVERY INVOICE", { align: "c", bold: true }));
+
+  if (inv.kind === "consign-settle") {
+    push(T(lr("Delivered:", usDate(inv.deliveryDate))), T(lr("Settled:", usDate(inv.visitDate))));
+  } else push(T(lr("Date:", usDate(inv.deliveryDate))));
+  push(T(lr("Invoice #:", inv.no)), T(lr("Store #:", String(inv.store.num))));
+  push(T(inv.store.name, { bold: true }));
+  push(T(inv.store.addr));
+  if (inv.store.city) push(T(inv.store.city));
+  rule("=");
+
+  const delivered = (title: string) => {
+    push(T(title, { bold: true }), T(cols(["Product", "Price", "Qty", "Amount"], C4)));
+    inv.lines.filter((l) => l.delivered > 0).forEach((l) => {
+      push(T(cols([l.name, money(l.price), String(l.delivered), money(l.delivered * l.price)], C4), { bold: false }));
+      if (l.retail) push(T("  Retail " + money(l.retail)));
+    });
+  };
+
+  const payment = () => {
+    const due = Math.max(0, inv.totals.due);
+    rule("=");
+    if (inv.totals.due < 0) {
+      push(T(lr("STORE CREDIT", money(-inv.totals.due)), { bold: true }));
+      push(T("Credit is more than today's delivery."));
+    } else push(T(lr("AMOUNT DUE", money(due)), { bold: true, big: false }));
+    const p = inv.payment;
+    if (p) {
+      const paid = paidAmount(p);
+      rule();
+      push(T("PAYMENT", { bold: true }));
+      push(T(lr("Payment method:", METHOD[p.method])));
+      push(T(lr("Amount paid:", money(paid))));
+      push(T(lr("Remaining balance:", money(Math.max(0, due - paid))), { bold: true }));
+      if (p.note.trim()) wrap("Note: " + p.note.trim()).forEach((l) => push(T(l)));
+    }
+  };
+
+  if (inv.kind === "cash" || inv.kind === "salon") {
+    delivered(inv.kind === "salon" ? "PETALS RECEIVED" : "FLOWERS RECEIVED");
+    total("Total received:", inv.totals.received);
+    if (inv.kind === "cash") {
+      rule();
+      push(T("RETURNS / CREDIT", { bold: true }));
+      const rets = inv.lines.filter((l) => l.returned > 0);
+      if (!rets.length) push(T("No returns"));
+      else {
+        push(T(cols(["Product", "Price", "Qty", "Credit"], C4)));
+        rets.forEach((l) => push(T(cols([l.name, money(l.price), String(l.returned), money(l.returned * l.price)], C4))));
+      }
+      total("Total credit:", inv.totals.credit);
+    }
+    payment();
+  }
+
+  if (inv.kind === "consign-settle") {
+    push(T("DELIVERED - RETURNED - SOLD", { bold: true }), T(cols(["Product", "Del", "Back", "Sold", "Amount"], C5)));
+    inv.lines.forEach((l) => {
+      push(T(cols([l.name, String(l.lastDelivered ?? 0), String(l.returned), String(l.sold ?? 0), money((l.sold ?? 0) * l.price)], C5)));
+      push(T("  " + money(l.price) + " each"));
+    });
+    total("Total sold:", inv.totals.sold);
+    payment();
+  }
+
+  if (inv.kind === "consign-drop") {
+    delivered("FLOWERS DELIVERED");
+    total("Total delivered:", inv.totals.received);
+    rule();
+    wrap("Not due today. Next visit we count the unsold flowers and the store pays only for what sold.").forEach((l) => push(T(l)));
+  }
+
+  push({ t: "feed", n: 1 });
+  if (inv.signature) push({ t: "image", dataUrl: inv.signature });
+  else push({ t: "feed", n: 3 });
+  push(T("________________________________"));
+  push(T(inv.kind === "consign-drop" ? "Received by (store employee)" : "Employee signature"));
+  push({ t: "feed", n: 1 });
+  push(T(inv.kind === "consign-drop" ? "*** STORE KEEPS THIS COPY ***" : "*** CUSTOMER COPY ***", { align: "c", bold: true }));
+  if (inv.version > 1) push(T(`Version ${inv.version}`, { align: "c" }));
+  push({ t: "feed", n: 4 });
+  return L;
+}

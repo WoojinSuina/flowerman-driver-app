@@ -1,0 +1,615 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Invoice, MoneyCount, Payment, PayMethod, RouteBundle, StopPlan, Visit, CashCount } from "../domain/types";
+import { money, parseMoney, todayISO, usDate } from "../domain/money";
+import {
+  BILLS, carried, countedCash, defaultPayment, expectedMoney, freshVisit, hasReturns, isConsign, isSalon, makeInvoices, maxReturn,
+  paidAmount, paymentNeedsNote, paymentOk, returnable, stopMath,
+} from "../domain/invoice";
+import { sampleBundle } from "../domain/sample";
+import { clearPractice, db, DEFAULT_BLOCK, FIRST_APP_INVOICE, getSettings, nextInvoiceNo, numbersLeft, saveCount, saveInvoices, saveSettings, type Settings } from "../data/db";
+import { onSync, refreshWaiting, startAutoSync, syncNow, type SyncState } from "../data/sync";
+import { canPrint, findPrinters, printInvoices, testPrint, type PrinterChoice } from "../print/printer";
+import { receiptLines } from "../print/receipt";
+import { Bunny, Icon, Modal, ReceiptView, SigPad, Stepper } from "./bits";
+
+type Screen = "routes" | "stops" | "stop" | "sign" | "pay" | "printed" | "count" | "thanks" | "settings";
+const TITLES: Record<Screen, string> = {
+  routes: "Pick today's route", stops: "Today's stops", stop: "Delivery", sign: "Check & sign", pay: "Payment",
+  printed: "Receipt", count: "Count the money", thanks: "Route finished", settings: "Settings",
+};
+const METHODS: { id: PayMethod; label: string; icon: string }[] = [
+  { id: "cash", label: "Cash", icon: "cash" },
+  { id: "check", label: "Check", icon: "checkbk" },
+  { id: "mo", label: "Money Order", icon: "mo" },
+  { id: "none", label: "Not Paid", icon: "clock" },
+];
+const SEASON_NAME = { regular: "", val: "Valentine's Day", mom: "Mother's Day" } as const;
+
+export default function App() {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [bundles, setBundles] = useState<RouteBundle[]>([]);
+  const [bundle, setBundle] = useState<RouteBundle | null>(null);
+  const [visits, setVisits] = useState<Record<number, Visit>>({});
+  const [invoices, setInvoices] = useState<Record<string, Invoice>>({});
+  const [count, setCount] = useState<MoneyCount | null>(null);
+  const [allDone, setAllDone] = useState<Record<string, boolean>>({});
+  const [screen, setScreen] = useState<Screen>("routes");
+  const [storeNum, setStoreNum] = useState<number | null>(null);
+  const [visit, setVisit] = useState<Visit | null>(null);
+  const [viewing, setViewing] = useState(false);
+  const [editDel, setEditDel] = useState(false);
+  const [editPaid, setEditPaid] = useState(false);
+  const [paidStr, setPaidStr] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ask, setAsk] = useState<null | { kind: "notnext"; num: number; next: number } | { kind: "fix"; text: string }>(null);
+  const [sync, setSync] = useState<SyncState | null>(null);
+  const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const body = useRef<HTMLDivElement>(null);
+
+  const go = (s: Screen) => { setScreen(s); setErr(null); body.current?.scrollTo(0, 0); };
+
+  const loadBundles = useCallback(async () => {
+    const bs = await db.bundles.orderBy("date").reverse().toArray();
+    setBundles(bs);
+    const done: Record<string, boolean> = {};
+    for (const b of bs) {
+      const vs = await db.visits.where("bundleId").equals(b.id).toArray();
+      done[b.id] = b.stops.length > 0 && b.stops.every((s) => vs.find((v) => v.storeNum === s.store.num && v.status === "done"));
+    }
+    setAllDone(done);
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      setSettings(await getSettings());
+      await loadBundles();
+      await refreshWaiting();
+    })();
+    const off = onSync(setSync);
+    const stop = startAutoSync();
+    const on = () => setOnline(true), offl = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", offl);
+    return () => { off(); stop(); window.removeEventListener("online", on); window.removeEventListener("offline", offl); };
+  }, [loadBundles]);
+
+  const openBundle = async (b: RouteBundle) => {
+    const vs = await db.visits.where("bundleId").equals(b.id).toArray();
+    const inv = await db.invoices.where("bundleId").equals(b.id).toArray();
+    setBundle(b);
+    setVisits(Object.fromEntries(vs.map((v) => [v.storeNum, v])));
+    setInvoices(Object.fromEntries(inv.map((i) => [i.key, i])));
+    setCount((await db.counts.get(b.id)) ?? null);
+    go("stops");
+  };
+
+  const loadSample = async () => {
+    const b = sampleBundle(todayISO());
+    if (!(await db.bundles.get(b.id))) await db.bundles.put(b);
+    const s = await getSettings();
+    if (!s.block) { await saveSettings({ block: DEFAULT_BLOCK }); setSettings(await getSettings()); }
+    await loadBundles();
+    await openBundle((await db.bundles.get(b.id))!);
+  };
+
+  const downloadRoute = async () => {
+    const s = settings!;
+    setBusy("Downloading today's route…");
+    try {
+      const url = `${s.serverUrl.replace(/\/$/, "")}/api/route-bundle?device=${encodeURIComponent(s.deviceId)}&date=${todayISO()}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error();
+      const b = (await res.json()) as RouteBundle;
+      b.downloadedAt = new Date().toISOString();
+      await db.bundles.put(b);
+      await loadBundles();
+    } catch {
+      setErr("Couldn't download the route. Check the phone has signal and try again.");
+    } finally { setBusy(null); }
+  };
+
+  /* ---------- current stop ---------- */
+  const stop: StopPlan | null = useMemo(() => bundle?.stops.find((s) => s.store.num === storeNum) ?? null, [bundle, storeNum]);
+  const products = bundle?.products ?? [];
+  const m = stop && visit ? stopMath(products, stop, visit) : null;
+  const due = m ? Math.max(0, m.due) : 0;
+  const pay: Payment = visit?.payment ?? defaultPayment(due);
+
+  const update = (patch: Partial<Visit>) => {
+    setVisit((v) => {
+      if (!v) return v;
+      const nv = { ...v, ...patch };
+      if (nv.status === "open") void db.visits.put(nv); // keep the draft if the phone dies mid-stop
+      return nv;
+    });
+  };
+  const setQ = (k: "delivered" | "returned", id: string, n: number) => visit && update({ [k]: { ...visit[k], [id]: n } } as Partial<Visit>);
+
+  const openStop = (num: number) => {
+    const s = bundle!.stops.find((x) => x.store.num === num)!;
+    const v = visits[num];
+    setStoreNum(num);
+    setEditDel(false); setEditPaid(false); setPaidStr("");
+    if (v?.status === "done") { setVisit(v); setViewing(true); go("printed"); return; }
+    setVisit(v ?? freshVisit(bundle!.id, s));
+    setViewing(false);
+    go("stop");
+  };
+
+  const order = bundle?.stops.map((s) => s.store.num) ?? [];
+  const isDone = (n: number) => visits[n]?.status === "done";
+  const todo = order.filter((n) => !isDone(n));
+  const routeFinished = order.length > 0 && todo.length === 0;
+
+  const visitInvoices = (v: Visit | null) => (v?.invoiceKeys ?? []).map((k) => invoices[k]).filter(Boolean);
+
+  const doPrint = async (invs: Invoice[]) => {
+    setBusy(invs.length > 1 ? "Printing 2 receipts…" : "Printing receipt…");
+    setErr(null);
+    try {
+      await printInvoices(invs, settings?.printer ?? null);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally { setBusy(null); }
+  };
+
+  const finishStop = async () => {
+    if (!bundle || !stop || !visit || !m) return;
+    const payment: Payment = m.due <= 0 ? { method: "none", paid: 0, note: "" } : pay;
+    if (!paymentOk(payment, due)) return;
+    try {
+      // Practice route: "P" numbers, so practice never uses up real invoice numbers.
+      const invoiceNo = visit.invoiceNo ?? (bundle.sample ? "P" + String(Object.values(visits).filter((x) => x.invoiceNo).length + 1).padStart(3, "0") : await nextInvoiceNo());
+      const s = settings!;
+      const existing = Object.fromEntries(visit.invoiceKeys.map((k) => [k, invoices[k]]));
+      const v1 = { ...visit, payment, invoiceNo };
+      const invs = makeInvoices({ bundle, stop, visit: v1, driver: s.driver, deviceId: s.deviceId, now: new Date().toISOString(), invoiceNo, existing });
+      const saved: Visit = { ...v1, status: "done", fixing: undefined, invoiceKeys: invs.map((i) => i.key), doneAt: new Date().toISOString() };
+      await saveInvoices(invs, saved); // saved on the phone BEFORE printing, so nothing is lost if printing fails
+      setInvoices((x) => ({ ...x, ...Object.fromEntries(invs.map((i) => [i.key, i])) }));
+      setVisits((x) => ({ ...x, [stop.store.num]: saved }));
+      setVisit(saved);
+      setSettings(await getSettings());
+      setViewing(false);
+      go("printed");
+      void syncNow();
+      await doPrint(invs);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+
+  const startFix = async (reason: string) => {
+    const v: Visit = { ...visit!, status: "open", fixing: reason.trim(), signature: null };
+    await db.visits.put(v);
+    setVisits((x) => ({ ...x, [v.storeNum]: v }));
+    setVisit(v);
+    setAsk(null); setViewing(false); setEditDel(false); setEditPaid(false); setPaidStr("");
+    go("stop");
+  };
+
+  const back = () => {
+    if (screen === "settings") return go(bundle ? "stops" : "routes");
+    if (screen === "stops" || screen === "thanks") { void loadBundles(); return go("routes"); }
+    if (screen === "stop" || screen === "printed" || screen === "count") return go("stops");
+    if (screen === "sign") return go("stop");
+    if (screen === "pay") { update({ signature: null }); return go("sign"); }
+  };
+
+  if (!settings) return <div className="app" />;
+  const season = bundle?.season ?? "regular";
+
+  return (
+    <div className={"app th-" + season}>
+      {season !== "regular" && <div className="holbar">{SEASON_NAME[season]} amounts</div>}
+      <header className="apphead">
+        {screen !== "routes" ? <button className="back" aria-label="Back" onClick={back}><Icon n="left" s={24} w={2.6} /></button> : <span className="back" />}
+        <span className="ttl">{TITLES[screen]}</span>
+        <SyncPill sync={sync} online={online} onClick={() => go("settings")} />
+      </header>
+
+      <main className="appbody" ref={body}>
+        {(window as unknown as { __memoryOnly?: boolean }).__memoryOnly && screen === "routes" && <div className="samplebar">This browser doesn't allow saving, so practice data is cleared when you close the page. The phone app keeps everything.</div>}
+        {err && <div className="errbar" role="alert"><Icon n="alert" s={20} /><span>{err}</span></div>}
+
+        {screen === "routes" && (
+          <>
+            <div className="lbl">Which route are you driving today?</div>
+            {bundles.filter((b) => !allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done={false} onClick={() => openBundle(b)} />)}
+            {bundles.length === 0 && <p className="muted">No route on this phone yet. Download today's route while you still have signal.</p>}
+            {settings.serverUrl
+              ? <button className="btn ghost" onClick={downloadRoute}><Icon n="download" s={20} />Download today's route</button>
+              : <button className="btn ghost" onClick={loadSample}><Icon n="download" s={20} />Load the sample route (practice)</button>}
+            {bundles.some((b) => allDone[b.id]) && <div className="finhead">Finished</div>}
+            {bundles.filter((b) => allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done onClick={() => openBundle(b)} />)}
+            <button className="btn link" onClick={() => go("settings")}><Icon n="gear" s={18} />Settings and printer</button>
+          </>
+        )}
+
+        {screen === "stops" && bundle && (
+          <>
+            <div className="routehead"><b>{bundle.route}</b><small>{usDate(bundle.date)} · {order.length} stops · {order.length - todo.length} done</small></div>
+            {bundle.sample && <div className="samplebar">Practice route with sample stores. Store #10 is a real example; the rest are made up.</div>}
+            {routeFinished && <div className="alldone"><Icon n="check" s={20} w={3} />All stops on this route are finished.</div>}
+            {routeFinished && <button className={count ? "btn ghost" : "cta"} onClick={() => go("count")}><Icon n="cash" s={20} />{count ? "Count the money again" : "Count the money"}</button>}
+            {todo.map((n, j) => {
+              const s = bundle.stops.find((x) => x.store.num === n)!;
+              return <StopCard key={n} s={s} n={order.indexOf(n)} next={j === 0} fixing={!!visits[n]?.fixing} onClick={() => (j === 0 ? openStop(n) : setAsk({ kind: "notnext", num: n, next: todo[0] }))} />;
+            })}
+            {order.length - todo.length > 0 && <div className="finhead">Finished ({order.length - todo.length})</div>}
+            {order.filter(isDone).map((n) => {
+              const s = bundle.stops.find((x) => x.store.num === n)!;
+              return <StopCard key={n} s={s} n={order.indexOf(n)} done onClick={() => openStop(n)} />;
+            })}
+          </>
+        )}
+
+        {screen === "stop" && stop && visit && (
+          <>
+            <div className="storeinfo">
+              <div className="sbadge">#{stop.store.num}</div>
+              <div><b>{stop.store.name}</b><small><Icon n="pin" s={13} /> {stop.store.addr}{stop.store.city ? ", " + stop.store.city : ""}</small></div>
+            </div>
+            {visit.fixing && <div className="fixbar"><b>Fixing a printed invoice</b><span>Change what was wrong, have the store sign again, then print. The new receipt says CORRECTED and keeps the same invoice number.</span></div>}
+            <div className={"typebar " + (isSalon(stop) ? "salon" : stop.store.type)}>
+              {isSalon(stop) ? <><b>Nail salon</b><span>Rose petals only. They count the petals and pay now. No returns.</span></>
+                : isConsign(stop) ? <><b>Consignment store</b><span>They pay for last week's flowers that sold. Two receipts print: last week's invoice settled, and today's delivery invoice for the store to keep.</span></>
+                : <><b>Cash store</b><span>They pay for today's delivery now. Last week's unsold flowers are subtracted.</span></>}
+            </div>
+            <div className="secthead">
+              <div><b>{isSalon(stop) ? "Petals delivered" : "Flowers delivered"}</b><small>{editDel ? "Editing delivered amounts" : "Preset amounts, locked"}</small></div>
+              <button className={"editbtn" + (editDel ? " on" : "")} onClick={() => setEditDel((x) => !x)}><Icon n={editDel ? "check" : "pen"} s={16} w={2.4} />{editDel ? "Done" : "Edit"}</button>
+            </div>
+            {carried(products, stop).map((p) => {
+              const v = visit.delivered[p.id] ?? 0, pre = stop.preset[p.id] ?? 0;
+              return (
+                <div className={"prow" + (editDel ? "" : " locked")} key={p.id}>
+                  <div><b>{p.name}</b><small>{money(stop.prices[p.id].price)} · preset {pre}</small></div>
+                  {editDel ? <Stepper v={v} changed={v !== pre} set={(n) => setQ("delivered", p.id, n)} label={p.name + " delivered"} /> : <span className={"lockq" + (v !== pre ? " changed" : "")}>{v}</span>}
+                </div>
+              );
+            })}
+            {hasReturns(stop) && (
+              <>
+                <div className="secthead ret"><div><b>Returns (unsold)</b><small>{isConsign(stop) ? "Count what is left from last week's delivery" : "Count what comes back"}</small></div></div>
+                {isConsign(stop) && !stop.lastDrop && <p className="muted">First visit: nothing was left here last week, so nothing to settle.</p>}
+                {returnable(products, stop).map((p) => {
+                  const r = visit.returned[p.id] ?? 0;
+                  const last = stop.lastDrop?.qty[p.id] ?? 0;
+                  const price = stop.lastDrop?.prices[p.id]?.price ?? stop.prices[p.id]?.price ?? 0;
+                  return (
+                    <div className="prow" key={p.id}>
+                      <div><b>{p.name}</b><small>{isConsign(stop) ? `left last week ${last} · sold ${Math.max(0, last - r)}` : `credit ${money(price)} each`}</small></div>
+                      <Stepper v={r} max={maxReturn(stop, p.id)} set={(n) => setQ("returned", p.id, n)} label={p.name + " returned"} />
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </>
+        )}
+
+        {screen === "sign" && stop && visit && (
+          <>
+            <div className="lbl">Check these with the store employee</div>
+            <SignSummary stop={stop} visit={visit} products={products} />
+            <div className="remain"><span>Amount due</span><b>{money(due)}</b></div>
+            <SigPad value={visit.signature} onChange={(png) => update({ signature: png })} />
+          </>
+        )}
+
+        {screen === "pay" && stop && visit && m && (
+          <>
+            <div className="duebox"><small>Amount due · Store #{stop.store.num}</small><b>{money(due)}</b>{m.due < 0 && <em>Store credit {money(-m.due)}: nothing to collect</em>}</div>
+            {due > 0 && (
+              <>
+                <div className="lbl">How did they pay?</div>
+                <div className="mgrid">
+                  {METHODS.map((x) => (
+                    <button key={x.id} className={pay.method === x.id ? "on" : ""} onClick={() => update({ payment: { ...pay, method: x.id, paid: x.id === "none" ? 0 : pay.method === "none" ? due : pay.paid } })}>
+                      <Icon n={x.icon} s={24} />{x.label}
+                    </button>
+                  ))}
+                </div>
+                {pay.method !== "none" && (
+                  <>
+                    <div className="paidrow">
+                      <div><small>Amount paid</small>
+                        {editPaid
+                          ? <input autoFocus inputMode="decimal" aria-label="Amount paid" value={paidStr} onChange={(e) => { setPaidStr(e.target.value); const c = parseMoney(e.target.value); if (c !== null) update({ payment: { ...pay, paid: c } }); }} />
+                          : <b className="paidlock">{money(pay.paid)}</b>}
+                      </div>
+                      <button className={"editbtn" + (editPaid ? " on" : "")} onClick={() => { if (!editPaid) setPaidStr((pay.paid / 100).toFixed(2)); setEditPaid((x) => !x); }}>
+                        <Icon n={editPaid ? "check" : "pen"} s={16} w={2.4} />{editPaid ? "Done" : "Edit"}
+                      </button>
+                    </div>
+                    {!editPaid && pay.paid === due && <small className="paidhint">Full amount. Tap Edit only if the store pays a different amount.</small>}
+                    {editPaid && parseMoney(paidStr) === null && <small className="paidhint bad">Type an amount like 47.56</small>}
+                  </>
+                )}
+                {paymentNeedsNote(pay, due) && (
+                  <label className="field">
+                    <span>{pay.method === "none" ? "Why didn't they pay?" : "Why was the amount changed?"} <em>required, prints on the receipt</em></span>
+                    <textarea rows={2} value={pay.note} placeholder="e.g. Store will pay the rest next week" onChange={(e) => update({ payment: { ...pay, note: e.target.value } })} />
+                  </label>
+                )}
+                <div className="remain"><span>Remaining balance</span><b className={due - paidAmount(pay) > 0 ? "owe" : "ok"}>{money(Math.max(0, due - paidAmount(pay)))}</b></div>
+              </>
+            )}
+            <div className="signedok"><Icon n="check" s={16} w={3} />Signed by store employee</div>
+          </>
+        )}
+
+        {screen === "printed" && stop && visit && (
+          <>
+            {!viewing && <div className="okmsg"><Icon n="check" s={28} w={3} /><div><b>Saved on the phone</b><small>{canPrint() ? "Sent to the printer. " : "Practice mode: the receipt is shown below instead of printing. "}It goes to the office when there's signal.</small></div></div>}
+            {visitInvoices(visit).map((inv, i, all) => (
+              <div key={inv.key}>
+                {all.length > 1 && <div className="rlabel"><b>{i + 1}</b>{inv.kind === "consign-settle" ? "Last week's invoice, settled · store pays" : "Today's delivery invoice · store keeps it"}</div>}
+                <ReceiptView lines={receiptLines(inv)} />
+              </div>
+            ))}
+          </>
+        )}
+
+        {screen === "count" && bundle && (
+          <MoneyCountScreen
+            bundle={bundle}
+            invoices={Object.values(invoices).filter((i) => i.bundleId === bundle.id)}
+            prev={count}
+            onSave={async (mc) => { await saveCount(mc); setCount(mc); void syncNow(); go("thanks"); }}
+          />
+        )}
+
+        {screen === "thanks" && bundle && (
+          <div className="thanks">
+            <Bunny />
+            <b>Thank you for your hard work!</b>
+            <span>Every stop on the {bundle.route} route is done.</span>
+            <div className="thanksum"><small>Stops</small><b>{order.length}</b></div>
+            <span className="muted small">Drive safe. Everything is saved and goes to the office when there's signal.</span>
+            <button className="cta" onClick={() => { void loadBundles(); go("routes"); }}>Back to routes</button>
+            <button className="fixlink" onClick={() => go("count")}><Icon n="pen" s={14} w={2.4} />Made a mistake in the money count? Count again</button>
+          </div>
+        )}
+
+        {screen === "settings" && <SettingsScreen settings={settings} sync={sync} onChange={async (p) => { await saveSettings(p); setSettings(await getSettings()); await refreshWaiting(); }} />}
+      </main>
+
+      {stop && visit && m && ["stop", "sign", "pay", "printed"].includes(screen) && (
+        <footer className="appfoot">
+          {screen !== "printed" && (
+            <div className="totals">
+              {m.kind === "consign" ? <><div><small>Sold</small><b>{money(m.sold)}</b></div><div><small>Left today</small><b>{money(m.received)}</b></div></>
+                : m.kind === "salon" ? <div><small>Petals</small><b>{money(m.received)}</b></div>
+                : <><div><small>Received</small><b>{money(m.received)}</b></div><div><small>Credit</small><b>-{money(m.credit)}</b></div></>}
+              <div className="due"><small>Due</small><b>{money(due)}</b></div>
+            </div>
+          )}
+          {screen === "stop" && <button className="cta" onClick={() => {
+            setEditDel(false); setEditPaid(false);
+            // amounts may have changed: start the payment again at the full amount, keeping the method
+            const pv = visit.payment;
+            update({ payment: pv ? { method: pv.method, paid: pv.method === "none" ? 0 : due, note: pv.method === "none" ? pv.note : "" } : null });
+            go("sign");
+          }}>Next: check & sign<Icon n="right" s={20} w={2.6} /></button>}
+          {screen === "sign" && <button className="cta" disabled={!visit.signature} onClick={() => go("pay")}>{visit.signature ? "Next: payment" : "Sign to continue"}<Icon n="right" s={20} w={2.6} /></button>}
+          {screen === "pay" && (() => {
+            const p = m.due <= 0 ? { method: "none" as const, paid: 0, note: "" } : pay;
+            const ok = paymentOk(p, due) && !(editPaid && parseMoney(paidStr) === null);
+            return <button className="cta" disabled={!ok || !!busy} onClick={() => { setEditPaid(false); void finishStop(); }}><Icon n="printer" s={20} />{ok ? (visit.fixing ? "Print corrected receipt" : isConsign(stop) ? "Print 2 receipts" : "Print receipt") : "Write a note to continue"}</button>;
+          })()}
+          {screen === "printed" && (
+            <>
+              <button className="fixlink" onClick={() => setAsk({ kind: "fix", text: "" })}><Icon n="pen" s={14} w={2.4} />Something wrong? Fix this invoice</button>
+              <button className="btn ghost" disabled={!!busy} onClick={() => doPrint(visitInvoices(visit))}><Icon n="printer" s={18} />{visit.invoiceKeys.length > 1 ? "Reprint both receipts" : "Reprint receipt"}</button>
+              {viewing ? <button className="cta" onClick={() => go("stops")}><Icon n="left" s={20} w={2.6} />Back to stops</button>
+                : routeFinished ? <button className="cta" onClick={() => go("count")}>Finish route<Icon n="right" s={20} w={2.6} /></button>
+                : <button className="cta" onClick={() => go("stops")}>Next store<Icon n="right" s={20} w={2.6} /></button>}
+            </>
+          )}
+        </footer>
+      )}
+
+      {ask?.kind === "notnext" && bundle && (() => {
+        const a = bundle.stops.find((s) => s.store.num === ask.num)!.store, n = bundle.stops.find((s) => s.store.num === ask.next)!.store;
+        return (
+          <Modal>
+            <Icon n="alert" s={30} />
+            <b>This isn't the next stop</b>
+            <span>You tapped #{a.num} {a.name}. The next stop is #{n.num} {n.name}.</span>
+            <button className="cta" onClick={() => { setAsk(null); openStop(n.num); }}>Go to #{n.num} {n.name}</button>
+            <button className="btn ghost" onClick={() => { setAsk(null); openStop(a.num); }}>Open #{a.num} anyway</button>
+            <button className="asknot" onClick={() => setAsk(null)}>Cancel</button>
+          </Modal>
+        );
+      })()}
+      {ask?.kind === "fix" && (
+        <Modal>
+          <Icon n="alert" s={30} />
+          <b>Fix this invoice?</b>
+          <span>You can change the amounts and payment. The store employee signs again and a CORRECTED receipt prints with the same invoice number. The office keeps the old and the new one.</span>
+          <label className="field"><span>What was wrong? <em>required</em></span>
+            <textarea rows={2} autoFocus value={ask.text} placeholder="e.g. Wrong number of roses returned" onChange={(e) => setAsk({ kind: "fix", text: e.target.value })} /></label>
+          <button className="cta" disabled={!ask.text.trim()} onClick={() => startFix(ask.text)}>{ask.text.trim() ? "Fix invoice" : "Write what was wrong"}</button>
+          <button className="asknot" onClick={() => setAsk(null)}>Cancel</button>
+        </Modal>
+      )}
+      {busy && <div className="printing"><Icon n="printer" s={40} /><b>{busy}</b><span>{canPrint() ? "Bluetooth printer" : "Practice mode"}</span></div>}
+    </div>
+  );
+}
+
+function SyncPill({ sync, online, onClick }: { sync: SyncState | null; online: boolean; onClick: () => void }) {
+  const w = sync?.waiting ?? 0;
+  const label = !online ? (w ? `No signal · ${w} saved` : "No signal") : !sync?.configured ? (w ? `${w} on phone` : "On phone") : w ? `${w} to send` : "All sent";
+  return <button className={"syncpill" + (!online || w ? " warn" : "")} onClick={onClick} title="Sending to the office"><Icon n={online ? "sync" : "cloudoff"} s={14} w={2.6} />{label}</button>;
+}
+
+function RouteCard({ b, done, onClick }: { b: RouteBundle; done: boolean; onClick: () => void }) {
+  return (
+    <button className={"storecard" + (done ? " fin" : "")} onClick={onClick}>
+      <span className="snum"><Icon n="truck" s={22} /></span>
+      <span className="sinfo"><b>{b.route}{b.sample ? " (practice)" : ""}</b><small>{usDate(b.date)} · {b.stops.length} stops</small></span>
+      {done ? <span className="donechip"><Icon n="check" s={14} w={3} />Done</span> : <Icon n="right" s={20} />}
+    </button>
+  );
+}
+
+function StopCard({ s, n, next, done, fixing, onClick }: { s: StopPlan; n: number; next?: boolean; done?: boolean; fixing?: boolean; onClick: () => void }) {
+  return (
+    <button className={"storecard" + (done ? " fin" : "") + (next ? " next" : "")} onClick={onClick}>
+      {next && <span className="nexttag">NEXT STOP</span>}
+      <span className="snum"><small>Stop</small>{n + 1}</span>
+      <span className="sinfo">
+        <b>#{s.store.num} {s.store.name}</b><small>{s.store.addr}</small>
+        {isConsign(s) && <em className="ctype">Consignment</em>}
+        {isSalon(s) && <em className="ctype salon">Nail salon · petals</em>}
+        {fixing && <em className="ctype fix">Being fixed</em>}
+      </span>
+      {done ? <span className="donechip"><Icon n="printer" s={14} w={2.4} />Reprint</span> : <Icon n="right" s={20} />}
+    </button>
+  );
+}
+
+function SignSummary({ stop, visit, products }: { stop: StopPlan; visit: Visit; products: RouteBundle["products"] }) {
+  const del = carried(products, stop).filter((p) => (visit.delivered[p.id] ?? 0) > 0);
+  if (isConsign(stop)) {
+    const ret = returnable(products, stop);
+    return (
+      <div className="sumtbl">
+        {ret.length > 0 && <>
+          <div className="sumcap">Last week's delivery</div>
+          <div className="sumrow c4 sumhead"><span>Flower</span><span>Left</span><span>Back</span><span>Sold</span></div>
+          {ret.map((p) => { const l = stop.lastDrop?.qty[p.id] ?? 0, r = visit.returned[p.id] ?? 0; return <div className="sumrow c4" key={p.id}><span>{p.name}</span><b>{l}</b><b>{r}</b><b>{Math.max(0, l - r)}</b></div>; })}
+        </>}
+        <div className="sumcap">Today's delivery (paid next visit)</div>
+        <div className="sumrow sumhead"><span>Flower</span><span>Delivered</span><span /></div>
+        {del.map((p) => <div className="sumrow" key={p.id}><span>{p.name}</span><b>{visit.delivered[p.id]}</b><span /></div>)}
+      </div>
+    );
+  }
+  const rows = carried(products, stop).filter((p) => (visit.delivered[p.id] ?? 0) > 0 || (visit.returned[p.id] ?? 0) > 0);
+  return (
+    <div className="sumtbl">
+      <div className="sumrow sumhead"><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>Delivered</span><span>{hasReturns(stop) ? "Returned" : ""}</span></div>
+      {rows.map((p) => <div className="sumrow" key={p.id}><span>{p.name}</span><b>{visit.delivered[p.id] ?? 0}</b><b>{hasReturns(stop) && !p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b></div>)}
+    </div>
+  );
+}
+
+function MoneyCountScreen({ bundle, invoices, prev, onSave }: { bundle: RouteBundle; invoices: Invoice[]; prev: MoneyCount | null; onSave: (m: MoneyCount) => void }) {
+  const last = prev?.versions[prev.versions.length - 1];
+  const [bills, setBills] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(last?.count.bills ?? {}).map(([k, v]) => [k, v ? String(v) : ""])));
+  const [coins, setCoins] = useState(last ? (last.count.coins / 100).toFixed(2) : "");
+  const [checks, setChecks] = useState(last ? String(last.count.checks) : "");
+  const [mos, setMos] = useState(last ? String(last.count.moneyOrders) : "");
+  const [note, setNote] = useState("");
+  const [why, setWhy] = useState("");
+  const recount = !!prev;
+  const exp = expectedMoney(invoices);
+  const num = (s: string) => { const n = parseInt(s, 10); return isNaN(n) || n < 0 ? 0 : n; };
+  const billN = Object.fromEntries(BILLS.map((b) => [String(b), num(bills[String(b)] ?? "")]));
+  const coinC = parseMoney(coins || "0") ?? 0;
+  const cash = countedCash(billN, coinC);
+  const ckN = num(checks), moN = num(mos);
+  const cashOk = cash === exp.cash, ckOk = ckN === exp.checks, moOk = moN === exp.moneyOrders, allOk = cashOk && ckOk && moOk;
+  const needWhy = recount && !why.trim(), needNote = !allOk && !note.trim();
+  const digits = (f: (s: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => f(e.target.value.replace(/[^0-9]/g, ""));
+  const save = () => {
+    const count: CashCount = { bills: billN, coins: coinC, checks: ckN, moneyOrders: moN };
+    onSave({ bundleId: bundle.id, versions: [...(prev?.versions ?? []), { count, expected: exp, note: note.trim(), recountReason: recount ? why.trim() : undefined, savedAt: new Date().toISOString() }] });
+  };
+  const Match = ({ ok, text }: { ok: boolean; text: string }) => <em className={"cmatch " + (ok ? "ok" : "bad")}>{ok ? "Matches" : text}</em>;
+  return (
+    <div className="cashup">
+      {recount && <div className="fixbar"><b>Counting again</b><span>Fix the numbers below. Your first count is still kept for the office.</span></div>}
+      {recount && <label className="field"><span>Why are you counting again? <em>required</em></span><textarea rows={2} value={why} placeholder="e.g. Typed 3 twenties instead of 4" onChange={(e) => setWhy(e.target.value)} /></label>}
+      <div className="lbl">Count everything you collected on the {bundle.route} route</div>
+      <div className="cbox">
+        <div className="chead"><b>Cash</b><span>Should be {money(exp.cash)}</span></div>
+        {BILLS.map((b) => (
+          <div className="crow" key={b}><span>${b} bills</span><input inputMode="numeric" placeholder="0" aria-label={`$${b} bills`} value={bills[String(b)] ?? ""} onChange={digits((v) => setBills((x) => ({ ...x, [String(b)]: v })))} /><b>{money(billN[String(b)] * b * 100)}</b></div>
+        ))}
+        <div className="crow"><span>Coins ($)</span><input inputMode="decimal" placeholder="0.00" aria-label="Coins" value={coins} onChange={(e) => setCoins(e.target.value.replace(/[^0-9.]/g, ""))} /><b>{money(coinC)}</b></div>
+        <div className="ctot"><span>Cash counted</span><b>{money(cash)}</b><Match ok={cashOk} text={(cash < exp.cash ? "Short " : "Over ") + money(Math.abs(cash - exp.cash))} /></div>
+      </div>
+      <div className="cbox">
+        <div className="chead"><b>Checks</b><span>Should be {exp.checks} · {money(exp.checkTotal)}</span></div>
+        <div className="crow"><span>How many?</span><input inputMode="numeric" placeholder="0" aria-label="Number of checks" value={checks} onChange={digits(setChecks)} /><Match ok={ckOk} text={ckN < exp.checks ? `Missing ${exp.checks - ckN}` : `${ckN - exp.checks} extra`} /></div>
+      </div>
+      <div className="cbox">
+        <div className="chead"><b>Money orders</b><span>Should be {exp.moneyOrders} · {money(exp.moTotal)}</span></div>
+        <div className="crow"><span>How many?</span><input inputMode="numeric" placeholder="0" aria-label="Number of money orders" value={mos} onChange={digits(setMos)} /><Match ok={moOk} text={moN < exp.moneyOrders ? `Missing ${exp.moneyOrders - moN}` : `${moN - exp.moneyOrders} extra`} /></div>
+      </div>
+      {allOk ? <div className="alldone"><Icon n="check" s={20} w={3} />Everything matches.</div> : (
+        <label className="field"><span>Something doesn't match. What happened? <em>required</em></span>
+          <textarea rows={2} value={note} placeholder="e.g. Store #38 will bring the check tomorrow" onChange={(e) => setNote(e.target.value)} /></label>
+      )}
+      <button className="cta" disabled={needWhy || needNote} onClick={save}>{needWhy ? "Write why you're counting again" : needNote ? "Write a note to continue" : "Save count and finish"}</button>
+      <p className="tiny">The count is saved with the route and sent to the office.</p>
+    </div>
+  );
+}
+
+function SettingsScreen({ settings, sync, onChange }: { settings: Settings; sync: SyncState | null; onChange: (p: Partial<Omit<Settings, "k">>) => Promise<void> }) {
+  const [driver, setDriver] = useState(settings.driver);
+  const [server, setServer] = useState(settings.serverUrl);
+  const [found, setFound] = useState<PrinterChoice[] | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [startNo, setStartNo] = useState(String(settings.block?.next ?? FIRST_APP_INVOICE));
+  const b = settings.block;
+  const scan = async () => {
+    setMsg("Looking for printers… Make sure the printer is turned on.");
+    try { const list = await findPrinters(); setFound(list); setMsg(list.length ? null : "No printer found. Turn it on, hold it close and try again."); }
+    catch (e) { setMsg("Couldn't search: " + (e as Error).message + ". Allow Bluetooth for this app and try again."); }
+  };
+  const startN = parseInt(startNo, 10);
+  const startOk = !isNaN(startN) && startN >= FIRST_APP_INVOICE && startN < 10_000_000;
+  return (
+    <div className="settings">
+      <section>
+        <h3>Driver</h3>
+        <label className="field"><span>Your name</span><input value={driver} onChange={(e) => setDriver(e.target.value)} onBlur={() => onChange({ driver: driver.trim() })} /></label>
+      </section>
+      <section>
+        <h3>Printer</h3>
+        <p>{settings.printer ? <>Using <b>{settings.printer.name}</b></> : "No printer picked yet."}</p>
+        {canPrint() ? (
+          <>
+            <button className="btn ghost" onClick={scan}><Icon n="bt" s={18} />Find printer</button>
+            {found?.map((p) => (
+              <button key={p.address} className="storecard" onClick={async () => { await onChange({ printer: p }); setFound(null); setMsg("Printer saved."); }}>
+                <span className="snum"><Icon n="printer" s={20} /></span><span className="sinfo"><b>{p.name}</b><small>{p.address}</small></span>
+              </button>
+            ))}
+            {settings.printer && <button className="btn ghost" onClick={async () => { try { await testPrint(settings.printer!); setMsg("Test page sent."); } catch { setMsg("Can't reach the printer. Is it on?"); } }}><Icon n="printer" s={18} />Print a test page</button>}
+          </>
+        ) : <p className="muted">Printing works in the Android app. In a web browser, receipts show on screen instead.</p>}
+        {msg && <p className="note">{msg}</p>}
+      </section>
+      <section>
+        <h3>Invoice numbers</h3>
+        <p className="muted">App invoices have 7 digits (from 1000001), so they never match the old 6-digit paper invoices.</p>
+        {b ? <p>Next number <b>{b.next}</b> · {numbersLeft(b).toLocaleString()} left on this phone (up to {b.end})</p> : <p>Not set up yet.</p>}
+        <label className="field"><span>Start this phone at</span><input inputMode="numeric" value={startNo} onChange={(e) => setStartNo(e.target.value.replace(/[^0-9]/g, ""))} /></label>
+        {!startOk && <small className="paidhint bad">Use a 7-digit number from 1000001.</small>}
+        <button className="btn ghost" disabled={!startOk || startN === b?.next} onClick={() => onChange({ block: { start: startN, end: Math.max(startN, Math.min(9_999_999, startN + 4998)), next: startN } })}>Save starting number</button>
+        <p className="tiny">With more than one phone, each phone gets its own range so two drivers never use the same number.</p>
+      </section>
+      <section>
+        <h3>Office connection</h3>
+        <p className="muted">{sync?.waiting ? `${sync.waiting} item(s) saved on this phone, waiting to send.` : "Nothing waiting to send."}{sync?.lastError ? " Last try: " + sync.lastError : ""}</p>
+        <label className="field"><span>Office server address</span><input value={server} placeholder="Not set up yet" onChange={(e) => setServer(e.target.value)} onBlur={() => onChange({ serverUrl: server.trim() })} /></label>
+        <button className="btn ghost" disabled={!settings.serverUrl} onClick={() => void syncNow()}><Icon n="sync" s={18} />Send now</button>
+      </section>
+      <section>
+        <h3>Practice</h3>
+        <p className="muted">Practice receipts use numbers like P001 and are never sent to the office.</p>
+        <button className="btn ghost" onClick={async () => { await clearPractice(); location.reload(); }}>Start the practice route over</button>
+      </section>
+      <p className="tiny">Phone ID {settings.deviceId}</p>
+    </div>
+  );
+}

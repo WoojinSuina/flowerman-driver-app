@@ -1,0 +1,61 @@
+import { describe, it, expect } from "vitest";
+import { sampleBundle } from "../src/domain/sample";
+import { freshVisit, makeInvoices } from "../src/domain/invoice";
+import { receiptLines, WIDTH, wrap, lr, ascii } from "../src/print/receipt";
+import { encode, raster, chunks } from "../src/print/escpos";
+
+const B = sampleBundle("2026-12-07");
+const s10 = B.stops[0];
+
+const texaco = () => {
+  const v = { ...freshVisit(B.id, s10), returned: { rose: 6, bear: 2, large: 1, plus: 1, two: 1, dz: 0 }, payment: { method: "check" as const, paid: 4756, note: "" }, signature: "data:sig" };
+  return makeInvoices({ bundle: B, stop: s10, visit: v, driver: "", deviceId: "p", now: "2026-12-07T10:00:00Z", invoiceNo: "126197", existing: {} })[0];
+};
+
+describe("receipt layout", () => {
+  it("never goes past 48 characters (24 for big text)", () => {
+    for (const l of receiptLines(texaco())) {
+      if (l.t === "text") expect(l.text.length).toBeLessThanOrEqual(l.big ? WIDTH / 2 : WIDTH);
+    }
+  });
+  it("shows the real totals", () => {
+    const text = receiptLines(texaco()).map((l) => (l.t === "text" ? l.text : "")).join("\n");
+    expect(text).toContain("Total received: $114.65");
+    expect(text).toContain("Total credit: $67.09");
+    expect(text).toMatch(/AMOUNT DUE\s+\$47\.56/);
+    expect(text).toMatch(/Remaining balance:\s+\$0\.00/);
+    expect(text).toContain("Invoice #:");
+    expect(text).toContain("CUSTOMER COPY");
+  });
+  it("prints the change reason on the receipt", () => {
+    const inv = texaco();
+    inv.payment = { method: "cash", paid: 3000, note: "Store will pay the rest next week" };
+    const text = receiptLines(inv).map((l) => (l.t === "text" ? l.text : "")).join("\n");
+    expect(text).toContain("Note: Store will pay the rest next week");
+    expect(text).toMatch(/Remaining balance:\s+\$17\.56/);
+  });
+  it("wraps and cleans text", () => {
+    expect(wrap("a ".repeat(60)).every((l) => l.length <= WIDTH)).toBe(true);
+    expect(ascii("Valentine’s café")).toBe("Valentine's cafe");
+    expect(lr("Date:", "12/07/2026")).toHaveLength(WIDTH);
+  });
+});
+
+describe("ESC/POS bytes", () => {
+  it("starts with printer reset and contains the text", () => {
+    const b = encode([{ t: "text", text: "HELLO", bold: true }]);
+    expect(Array.from(b.slice(0, 2))).toEqual([0x1b, 0x40]);
+    expect(new TextDecoder().decode(b)).toContain("HELLO\n");
+  });
+  it("encodes a raster image with the right header", () => {
+    const px = new Uint8Array(10 * 2); px[0] = 1; px[9] = 1;
+    const r = raster({ width: 10, height: 2, px });
+    expect(r.slice(0, 8)).toEqual([0x1d, 0x76, 0x30, 0, 2, 0, 2, 0]);
+    expect(r[8]).toBe(0x80); // first pixel
+    expect(r[9]).toBe(0x40); // pixel 9 -> second byte, bit 1
+    expect(r.length).toBe(8 + 2 * 2);
+  });
+  it("splits into small pieces for Bluetooth", () => {
+    expect(chunks(new Uint8Array(1100)).map((c) => c.length)).toEqual([512, 512, 76]);
+  });
+});

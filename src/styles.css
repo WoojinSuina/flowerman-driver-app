@@ -175,3 +175,16 @@ input,textarea{font:inherit;color:inherit}
 .duemath .duetot{border-top:2px solid var(--ink);margin-top:4px;padding-top:8px;font-weight:800}
 .duemath .duetot b{font-size:22px}
 .pimg.logo img{max-width:80%;max-height:none;width:31ch;display:block;margin:0 auto 4px}
+
+/* Receipt actual-size view */
+.sizebar{display:flex;justify-content:center;margin:0 0 8px}
+.sizebtn{min-height:48px;min-width:48px;padding:0 16px;border-radius:12px;border:2px solid var(--gt2);background:#fff;color:var(--g2);font-weight:700;font-size:16px}
+.sizebtn.on{background:var(--g2);color:#fff;border-color:var(--g2)}
+.calib{text-align:center;margin:0 0 10px}
+.calib p{margin:6px 0}
+.cardbar{margin:0 auto;height:28px;border-radius:6px;background:#d2e8da;border:2px solid var(--g2);color:var(--g2);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;max-width:none}
+.calrow{display:flex;gap:8px;justify-content:center}
+.paperwrap.actual{overflow-x:auto;margin:0 -16px;padding:0 16px}
+.paperwrap.actual .paper .pl{min-height:0}
+.paperwrap.actual .pimg img{width:auto;max-width:32ch;max-height:11.7ch;margin:0 auto}
+.paperwrap.actual .pimg.logo img{width:36.7ch;max-width:none;max-height:none}

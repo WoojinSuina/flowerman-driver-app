@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RLine } from "../print/receipt";
 
 const P: Record<string, string> = {
@@ -106,16 +106,70 @@ export function SigPad({ value, onChange }: { value: string | null; onChange: (p
 }
 
 /** Shows exactly the lines that go to the printer. */
+// "Actual size" view: shows the receipt as wide as the real 80 mm paper.
+// Phones differ, so the driver can match a bar to a bank card (85.6 mm) once.
+const CARD_MM = 85.6;
+const DEFAULT_PX_PER_MM = 96 / 25.4;
+function readView() {
+  try {
+    const actual = localStorage.getItem("fm.actualSize") === "1";
+    const px = Number(localStorage.getItem("fm.pxPerMm"));
+    return { actual, pxPerMm: px > 1 ? px : DEFAULT_PX_PER_MM };
+  } catch { return { actual: false, pxPerMm: DEFAULT_PX_PER_MM }; }
+}
+function writeView(v: { actual: boolean; pxPerMm: number }) {
+  try { localStorage.setItem("fm.actualSize", v.actual ? "1" : "0"); localStorage.setItem("fm.pxPerMm", String(v.pxPerMm)); } catch { /* storage blocked */ }
+  window.dispatchEvent(new Event("fm-view"));
+}
+function useView() {
+  const [v, setV] = useState(readView);
+  useEffect(() => { const f = () => setV(readView()); window.addEventListener("fm-view", f); return () => window.removeEventListener("fm-view", f); }, []);
+  return [v, (n: Partial<typeof v>) => writeView({ ...v, ...n })] as const;
+}
+let chRatio = 0;
+function monoRatio() {
+  if (!chRatio) {
+    const c = document.createElement("canvas").getContext("2d");
+    if (c) { c.font = '100px ui-monospace, "Courier New", monospace'; chRatio = c.measureText("0").width / 100; }
+    if (!chRatio) chRatio = 0.6;
+  }
+  return chRatio;
+}
+
 export function ReceiptView({ lines }: { lines: RLine[] }) {
+  const [v, set] = useView();
+  const mm = v.pxPerMm;
+  // Printer: 576 dots = 72 mm printed width, 48 letters a line (1.5 mm each), lines about 3.75 mm apart.
+  const style = v.actual ? { width: 80 * mm, maxWidth: "none", padding: `${3 * mm}px ${4 * mm}px`, fontSize: (1.5 * mm) / monoRatio(), lineHeight: (3.75 * mm) + "px" } : undefined;
   return (
-    <div className="paper" role="document">
-      {lines.map((l, i) => {
-        if (l.t === "rule") return <div key={i} className="pl">{l.ch.repeat(48)}</div>;
-        if (l.t === "feed") return <div key={i} style={{ height: l.n * 6 }} />;
-        if (l.t === "image") return <div key={i} className={"pimg" + (l.logo ? " logo" : "")}><img src={l.dataUrl} alt={l.logo ? "FLOWERMAN" : "Signature"} /></div>;
-        if (l.boldTo) return <div key={i} className={"pl a" + (l.align ?? "l")}><span className="b">{l.text.slice(0, l.boldTo)}</span>{l.text.slice(l.boldTo)}</div>;
-        return <div key={i} className={"pl" + (l.bold ? " b" : "") + (l.big ? " big" : "") + " a" + (l.align ?? "l")}>{l.text || " "}</div>;
-      })}
+    <div className="rview">
+      <div className="sizebar">
+        <button className={"sizebtn" + (v.actual ? " on" : "")} onClick={() => set({ actual: !v.actual })} aria-pressed={v.actual}>
+          {v.actual ? "Showing actual size" : "Show actual size"}
+        </button>
+      </div>
+      {v.actual && (
+        <div className="calib">
+          <div className="cardbar" style={{ width: CARD_MM * mm }}>bank card width</div>
+          <p className="small muted">Hold a bank card on the screen. If it isn't as wide as the green bar, tap − or + until it matches.</p>
+          <div className="calrow">
+            <button className="sizebtn" aria-label="Smaller" onClick={() => set({ pxPerMm: Math.max(1.5, mm * 0.98) })}>−</button>
+            <button className="sizebtn" aria-label="Bigger" onClick={() => set({ pxPerMm: mm * 1.02 })}>+</button>
+            <button className="sizebtn" onClick={() => set({ pxPerMm: DEFAULT_PX_PER_MM })}>Reset</button>
+          </div>
+        </div>
+      )}
+      <div className={v.actual ? "paperwrap actual" : "paperwrap"}>
+        <div className="paper" role="document" style={style}>
+          {lines.map((l, i) => {
+            if (l.t === "rule") return <div key={i} className="pl">{l.ch.repeat(48)}</div>;
+            if (l.t === "feed") return <div key={i} style={{ height: v.actual ? l.n * 3.75 * mm : l.n * 6 }} />;
+            if (l.t === "image") return <div key={i} className={"pimg" + (l.logo ? " logo" : "")}><img src={l.dataUrl} alt={l.logo ? "FLOWERMAN" : "Signature"} /></div>;
+            if (l.boldTo) return <div key={i} className={"pl a" + (l.align ?? "l")}><span className="b">{l.text.slice(0, l.boldTo)}</span>{l.text.slice(l.boldTo)}</div>;
+            return <div key={i} className={"pl" + (l.bold ? " b" : "") + (l.big ? " big" : "") + " a" + (l.align ?? "l")}>{l.text || " "}</div>;
+          })}
+        </div>
+      </div>
     </div>
   );
 }

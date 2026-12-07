@@ -27,10 +27,12 @@ describe("receipt layout", () => {
     expect(text).toContain("Invoice #:");
     expect(text).toContain("CUSTOMER COPY");
   });
-  it("shows the retail price under returned flowers too", () => {
+  it("shows retail in its own column between product and price", () => {
     const text = receiptLines(texaco()).map((l) => (l.t === "text" ? l.text : "")).join("\n");
     const credit = text.slice(text.indexOf("RETURNS / CREDIT"));
-    expect(credit).toMatch(/Rose\s+\$2\.79\s+6\s+\$16\.74\n  Retail \$3\.99/);
+    expect(credit).toMatch(/Product\s+Retail\s+Price\s+Qty\s+Credit\nRose\s+\$3\.99\s+\$2\.79\s+6\s+\$16\.74/);
+    expect(text).toMatch(/Product\s+Retail\s+Price\s+Qty\s+Amount\nRose\s+\$3\.99\s+\$2\.79\s+6\s+\$16\.74/);
+    expect(text).not.toMatch(/^\s+Retail \$/m);
   });
   it("shows how the amount due is worked out", () => {
     const text = receiptLines(texaco()).map((l) => (l.t === "text" ? l.text : "")).join("\n");

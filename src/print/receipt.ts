@@ -62,7 +62,7 @@ export const cols = (vals: string[], widths: number[]) =>
 const T = (text: string, o: Partial<Extract<RLine, { t: "text" }>> = {}): RLine => ({ t: "text", text: ascii(text), ...o });
 const METHOD: Record<string, string> = { cash: "Cash", check: "Check", mo: "Money Order", none: "Not paid" };
 
-const C4 = [22, 9, 6, 11]; // product, price, qty, amount
+const C5R = [16, 8, 8, 5, 11]; // product, retail, price, qty, amount
 const C6 = [15, 7, 7, 5, 7, 7]; // product, retail, cost, last week, return, amount
 
 export interface ReceiptOpts {
@@ -98,10 +98,9 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   rule("=");
 
   const delivered = (title: string) => {
-    push(T(title, { bold: true }), T(cols(["Product", "Price", "Qty", "Amount"], C4)));
+    push(T(title, { bold: true }), T(cols(["Product", "Retail", "Price", "Qty", "Amount"], C5R)));
     inv.lines.filter((l) => l.delivered > 0).forEach((l) => {
-      push(T(cols([l.name, money(l.price), String(l.delivered), money(l.delivered * l.price)], C4), { boldTo: C4[0] }));
-      if (l.retail) push(T("  Retail " + money(l.retail)));
+      push(T(cols([l.name, l.retail ? money(l.retail) : "", money(l.price), String(l.delivered), money(l.delivered * l.price)], C5R), { boldTo: C5R[0] }));
     });
   };
 
@@ -145,10 +144,9 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
       const rets = inv.lines.filter((l) => l.returned > 0);
       if (!rets.length) push(T("No returns"));
       else {
-        push(T(cols(["Product", "Price", "Qty", "Credit"], C4)));
+        push(T(cols(["Product", "Retail", "Price", "Qty", "Credit"], C5R)));
         rets.forEach((l) => {
-          push(T(cols([l.name, money(l.price), String(l.returned), money(l.returned * l.price)], C4), { boldTo: C4[0] }));
-          if (l.retail) push(T("  Retail " + money(l.retail)));
+          push(T(cols([l.name, l.retail ? money(l.retail) : "", money(l.price), String(l.returned), money(l.returned * l.price)], C5R), { boldTo: C5R[0] }));
         });
       }
       total("Total credit:", inv.totals.credit);

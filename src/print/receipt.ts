@@ -148,7 +148,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
     push(T("DELIVERED - RETURNED - SOLD", { bold: true }), T(cols(["Product", "Del", "Back", "Sold", "Amount"], C5)));
     inv.lines.forEach((l) => {
       push(T(cols([l.name, String(l.lastDelivered ?? 0), String(l.returned), String(l.sold ?? 0), money((l.sold ?? 0) * l.price)], C5)));
-      push(T("  " + money(l.price) + " each"));
+      push(T("  " + money(l.price) + " each" + (l.retail ? "  Retail " + money(l.retail) : "")));
     });
     total("Total sold:", inv.totals.sold);
     payment();

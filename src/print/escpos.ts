@@ -57,6 +57,8 @@ export function encode(lines: RLine[], images: Map<string, Mono> = new Map()): U
       const img = images.get(l.dataUrl);
       if (img) out.push(...CMD.align("c"), ...raster(img), LF, ...CMD.align("l"));
       else out.push(LF, LF, LF);
+    } else if (l.boldTo) {
+      out.push(...CMD.align(l.align ?? "l"), ...CMD.size(!!l.big), ...CMD.bold(true), ...text(l.text.slice(0, l.boldTo)), ...CMD.bold(!!l.bold), ...text(l.text.slice(l.boldTo)), LF);
     } else {
       out.push(...CMD.align(l.align ?? "l"), ...CMD.bold(!!l.bold), ...CMD.size(!!l.big), ...text(l.text), LF);
     }

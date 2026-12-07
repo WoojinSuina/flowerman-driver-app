@@ -10,7 +10,7 @@ import { paidAmount } from "../domain/invoice";
 export const WIDTH = 48;
 
 export type RLine =
-  | { t: "text"; text: string; align?: "l" | "c" | "r"; bold?: boolean; big?: boolean }
+  | { t: "text"; text: string; align?: "l" | "c" | "r"; bold?: boolean; big?: boolean; boldTo?: number /* bold only the first N characters (the product name) */ }
   | { t: "rule"; ch: "-" | "=" }
   | { t: "image"; dataUrl: string }
   | { t: "feed"; n: number };
@@ -100,7 +100,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   const delivered = (title: string) => {
     push(T(title, { bold: true }), T(cols(["Product", "Price", "Qty", "Amount"], C4)));
     inv.lines.filter((l) => l.delivered > 0).forEach((l) => {
-      push(T(cols([l.name, money(l.price), String(l.delivered), money(l.delivered * l.price)], C4), { bold: false }));
+      push(T(cols([l.name, money(l.price), String(l.delivered), money(l.delivered * l.price)], C4), { boldTo: C4[0] }));
       if (l.retail) push(T("  Retail " + money(l.retail)));
     });
   };
@@ -147,7 +147,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
       else {
         push(T(cols(["Product", "Price", "Qty", "Credit"], C4)));
         rets.forEach((l) => {
-          push(T(cols([l.name, money(l.price), String(l.returned), money(l.returned * l.price)], C4)));
+          push(T(cols([l.name, money(l.price), String(l.returned), money(l.returned * l.price)], C4), { boldTo: C4[0] }));
           if (l.retail) push(T("  Retail " + money(l.retail)));
         });
       }
@@ -159,7 +159,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   if (inv.kind === "consign-settle") {
     push(T("LAST WEEK'S DELIVERY - RETURNED", { bold: true }), T(cols(["Product", "Retail", "Cost", "Del", "Back", "Amount"], C6)));
     inv.lines.forEach((l) => {
-      push(T(cols([l.name, l.retail ? money(l.retail) : "", money(l.price), String(l.lastDelivered ?? 0), String(l.returned), money((l.sold ?? 0) * l.price)], C6)));
+      push(T(cols([l.name, l.retail ? money(l.retail) : "", money(l.price), String(l.lastDelivered ?? 0), String(l.returned), money((l.sold ?? 0) * l.price)], C6), { boldTo: C6[0] }));
     });
     payment();
   }

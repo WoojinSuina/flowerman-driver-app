@@ -70,6 +70,14 @@ describe("ESC/POS bytes", () => {
     expect(Array.from(b.slice(0, 2))).toEqual([0x1b, 0x40]);
     expect(new TextDecoder().decode(b)).toContain("HELLO\n");
   });
+  it("prints just the product name in bold", () => {
+    const b = encode([{ t: "text", text: "Rose      $2.79", boldTo: 10 }]);
+    const a = Array.from(b);
+    const on = a.findIndex((x, i) => x === 0x1b && a[i + 1] === 0x45 && a[i + 2] === 1);
+    const off = a.findIndex((x, i) => i > on && x === 0x1b && a[i + 1] === 0x45 && a[i + 2] === 0);
+    expect(new TextDecoder().decode(b.slice(on + 3, off)).trim()).toBe("Rose");
+    expect(new TextDecoder().decode(b.slice(off + 3))).toContain("$2.79");
+  });
   it("encodes a raster image with the right header", () => {
     const px = new Uint8Array(10 * 2); px[0] = 1; px[9] = 1;
     const r = raster({ width: 10, height: 2, px });

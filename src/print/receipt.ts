@@ -17,7 +17,7 @@ export type RLine =
   | { t: "feed"; n: number };
 
 export const BUSINESS = {
-  name: "FLOWER MAN",
+  name: "FLOWERMAN",
   lines: ["1915 Peters Rd #304", "Irving, TX 75061", "(972) 922-2344"],
 };
 

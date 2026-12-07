@@ -80,7 +80,7 @@ export async function printInvoices(invoices: Invoice[], printer: PrinterChoice 
 
 export async function testPrint(printer: PrinterChoice) {
   const bytes = encode([
-    { t: "text", text: "FLOWER MAN", align: "c", big: true, bold: true },
+    { t: "text", text: "FLOWERMAN", align: "c", big: true, bold: true },
     { t: "text", text: "Printer test - it works!", align: "c" },
     { t: "rule", ch: "-" },
     { t: "text", text: "123456789012345678901234567890123456789012345678" },

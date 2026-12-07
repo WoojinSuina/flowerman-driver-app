@@ -66,7 +66,7 @@ input,textarea{font:inherit;color:inherit}
 .totals .due{background:var(--g);color:#fff}.totals .due small{color:#e6f2ea}
 .sumtbl{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
 .sumrow{display:grid;grid-template-columns:2fr 1fr 1fr;padding:8px 10px;border-bottom:1px solid var(--line);align-items:center}
-.sumrow.c4{grid-template-columns:2fr 1fr 1fr 1fr}
+.sumrow.c4{grid-template-columns:2fr 1.2fr 1fr 1fr}.sumrow.c5{grid-template-columns:1.8fr 1.2fr .8fr .8fr .8fr}.sumrow .cost{text-align:center;color:var(--mut);font-size:14px}
 .sumrow b{text-align:center;font-size:18px}
 .sumhead{background:#f6f8f7;font-size:12px;font-weight:800;color:var(--mut)}.sumhead span:not(:first-child){text-align:center}
 .sumcap{background:var(--gt);color:var(--g2);font-weight:800;font-size:13px;padding:6px 10px}
@@ -96,7 +96,8 @@ input,textarea{font:inherit;color:inherit}
 .okmsg b{display:block}.okmsg small{font-size:13px}
 .rlabel{display:flex;gap:8px;align-items:center;font-weight:800;font-size:14px;margin:12px 0 6px}
 .rlabel b{background:var(--g);color:#fff;border-radius:99px;width:22px;height:22px;display:grid;place-items:center;font-size:12px}
-.paper{background:#fff;border:1px solid #e5e5e5;box-shadow:0 4px 14px rgba(0,0,0,.08);padding:14px 10px;font-family:ui-monospace,"Courier New",monospace;font-size:clamp(8px,2.45vw,12.5px);line-height:1.35;color:#111;white-space:pre;overflow:hidden;margin-bottom:12px}
+.paper{background:#fff;border:1px solid #e5e5e5;box-shadow:0 4px 14px rgba(0,0,0,.08);padding:14px 12px;font-family:ui-monospace,"Courier New",monospace;font-size:min(13px,calc((min(100vw,560px) - 60px) / 29));line-height:1.35;color:#111;white-space:pre;overflow:hidden;width:fit-content;max-width:100%;margin:0 auto 12px}
+.paper .pl{width:48ch}.paper .pl.big{width:24ch}
 .paper .pl{min-height:1.35em}.paper .b{font-weight:800}.paper .big{font-size:2em;line-height:1.2}
 .paper .ac{text-align:center}.paper .ar{text-align:right}
 .pimg{text-align:center}.pimg img{max-width:66%;max-height:90px}

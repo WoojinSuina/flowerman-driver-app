@@ -265,7 +265,7 @@ export default function App() {
               const v = visit.delivered[p.id] ?? 0, pre = stop.preset[p.id] ?? 0;
               return (
                 <div className={"prow" + (editDel ? "" : " locked")} key={p.id}>
-                  <div><b>{p.name}</b><small>{money(stop.prices[p.id].price)} · preset {pre}</small></div>
+                  <div><b>{p.name}</b><small>Cost {money(stop.prices[p.id].price)} each · preset {pre}</small></div>
                   {editDel ? <Stepper v={v} changed={v !== pre} set={(n) => setQ("delivered", p.id, n)} label={p.name + " delivered"} /> : <span className={"lockq" + (v !== pre ? " changed" : "")}>{v}</span>}
                 </div>
               );
@@ -280,7 +280,7 @@ export default function App() {
                   const price = stop.lastDrop?.prices[p.id]?.price ?? stop.prices[p.id]?.price ?? 0;
                   return (
                     <div className="prow" key={p.id}>
-                      <div><b>{p.name}</b><small>{isConsign(stop) ? `left last week ${last} · sold ${Math.max(0, last - r)}` : `credit ${money(price)} each`}</small></div>
+                      <div><b>{p.name}</b><small>{isConsign(stop) ? `left last week ${last} · sold ${Math.max(0, last - r)}` : `cost ${money(price)} each`}</small></div>
                       <Stepper v={r} max={maxReturn(stop, p.id)} set={(n) => setQ("returned", p.id, n)} label={p.name + " returned"} />
                     </div>
                   );
@@ -481,20 +481,20 @@ function SignSummary({ stop, visit, products }: { stop: StopPlan; visit: Visit; 
       <div className="sumtbl">
         {ret.length > 0 && <>
           <div className="sumcap">Last week's delivery</div>
-          <div className="sumrow c4 sumhead"><span>Flower</span><span>Left</span><span>Back</span><span>Sold</span></div>
-          {ret.map((p) => { const l = stop.lastDrop?.qty[p.id] ?? 0, r = visit.returned[p.id] ?? 0; return <div className="sumrow c4" key={p.id}><span>{p.name}</span><b>{l}</b><b>{r}</b><b>{Math.max(0, l - r)}</b></div>; })}
+          <div className="sumrow c5 sumhead"><span>Flower</span><span>Cost</span><span>Left</span><span>Back</span><span>Sold</span></div>
+          {ret.map((p) => { const l = stop.lastDrop?.qty[p.id] ?? 0, r = visit.returned[p.id] ?? 0; return <div className="sumrow c5" key={p.id}><span>{p.name}</span><span className="cost">{money(stop.lastDrop?.prices[p.id]?.price ?? stop.prices[p.id]?.price ?? 0)}</span><b>{l}</b><b>{r}</b><b>{Math.max(0, l - r)}</b></div>; })}
         </>}
         <div className="sumcap">Today's delivery (paid next visit)</div>
-        <div className="sumrow sumhead"><span>Flower</span><span>Delivered</span><span /></div>
-        {del.map((p) => <div className="sumrow" key={p.id}><span>{p.name}</span><b>{visit.delivered[p.id]}</b><span /></div>)}
+        <div className="sumrow sumhead"><span>Flower</span><span>Cost</span><span>Delivered</span></div>
+        {del.map((p) => <div className="sumrow" key={p.id}><span>{p.name}</span><span className="cost">{money(stop.prices[p.id].price)}</span><b>{visit.delivered[p.id]}</b></div>)}
       </div>
     );
   }
   const rows = carried(products, stop).filter((p) => (visit.delivered[p.id] ?? 0) > 0 || (visit.returned[p.id] ?? 0) > 0);
   return (
     <div className="sumtbl">
-      <div className="sumrow sumhead"><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>Delivered</span><span>{hasReturns(stop) ? "Returned" : ""}</span></div>
-      {rows.map((p) => <div className="sumrow" key={p.id}><span>{p.name}</span><b>{visit.delivered[p.id] ?? 0}</b><b>{hasReturns(stop) && !p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b></div>)}
+      <div className="sumrow c4 sumhead"><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>Cost</span><span>Delivered</span><span>{hasReturns(stop) ? "Returned" : ""}</span></div>
+      {rows.map((p) => <div className="sumrow c4" key={p.id}><span>{p.name}</span><span className="cost">{money(stop.prices[p.id].price)}</span><b>{visit.delivered[p.id] ?? 0}</b><b>{hasReturns(stop) && !p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b></div>)}
     </div>
   );
 }

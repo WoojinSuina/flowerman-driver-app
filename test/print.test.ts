@@ -53,14 +53,13 @@ describe("receipt layout", () => {
 });
 
 describe("consignment settled receipt", () => {
-  it("has Product, Retail, Cost, Last Week, Return, Amount and no Sold column", () => {
+  it("has Product, Retail, Cost, Qty, Ret, Amount and no Sold column", () => {
     const s22 = B.stops.find((s) => s.store.num === 22)!;
     const v = { ...freshVisit(B.id, s22), returned: { rose: 4 }, payment: { method: "cash" as const, paid: 1, note: "" } };
     const [settle] = makeInvoices({ bundle: B, stop: s22, visit: v, driver: "", deviceId: "p", now: "t", invoiceNo: "P001", existing: {} });
     const lines = receiptLines(settle).filter((l) => l.t === "text").map((l: any) => l.text);
     const head = lines.find((t) => t.startsWith("Product"))!;
-    expect(head).toMatch(/^Product\s+Retail\s+Cost\s+Week\s+Return\s+Amount$/);
-    expect(lines[lines.indexOf(head) - 1].trim()).toBe("Last");
+    expect(head).toMatch(/^Product\s+Retail\s+Cost\s+Qty\s+Ret\s+Amount$/);
     expect(lines.join("\n")).not.toMatch(/\bDel\b|\bBack\b/);
     expect(lines.join("\n")).not.toMatch(/Sold/);
     expect(lines.find((t) => t.startsWith("Rose "))).toMatch(/^Rose\s+\$3\.99\s+\$2\.79\s+10\s+4\s+\$16\.74$/);

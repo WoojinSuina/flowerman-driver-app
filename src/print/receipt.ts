@@ -63,7 +63,7 @@ const T = (text: string, o: Partial<Extract<RLine, { t: "text" }>> = {}): RLine 
 const METHOD: Record<string, string> = { cash: "Cash", check: "Check", mo: "Money Order", none: "Not paid" };
 
 const C5R = [16, 8, 8, 5, 11]; // product, retail, price, qty, amount
-const C6 = [15, 7, 7, 5, 7, 7]; // product, retail, cost, last week, return, amount
+const C6 = [15, 7, 7, 5, 5, 9]; // product, retail, cost, qty (last week), returned, amount
 
 export interface ReceiptOpts {
   preview?: boolean; // office preview before the stop: not printed yet
@@ -155,7 +155,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   }
 
   if (inv.kind === "consign-settle") {
-    push(T("LAST WEEK'S DELIVERY - RETURNED", { bold: true }), T(cols(["", "", "", "Last", "", ""], C6)), T(cols(["Product", "Retail", "Cost", "Week", "Return", "Amount"], C6)));
+    push(T("LAST WEEK'S DELIVERY - RETURNED", { bold: true }), T(cols(["Product", "Retail", "Cost", "Qty", "Ret", "Amount"], C6)));
     inv.lines.forEach((l) => {
       push(T(cols([l.name, l.retail ? money(l.retail) : "", money(l.price), String(l.lastDelivered ?? 0), String(l.returned), money((l.sold ?? 0) * l.price)], C6), { boldTo: C6[0] }));
     });

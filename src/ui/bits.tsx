@@ -154,7 +154,7 @@ export function ReceiptView({ lines }: { lines: RLine[] }) {
   // 48 letters fill the printed width (72 mm on 80 mm paper, 98.6 mm on the Brother's 4 inch paper);
   // lines are 2.5 letters tall, like the printer.
   const { printMm, paperMm } = paperSize();
-  const ch = printMm / 48, line = ch * 2.5;
+  const ch = printMm / 48, line = ch * (printMm > 75 ? 26 / 12 : 2.5); // Brother pictures use tighter lines
   const style = v.actual ? { width: paperMm * mm, maxWidth: "none", padding: `${3 * mm}px ${((paperMm - printMm) / 2) * mm}px`, fontSize: (ch * mm) / monoRatio(), lineHeight: (line * mm) + "px" } : undefined;
   return (
     <div className="rview">

@@ -4,7 +4,7 @@
 .paper .pl{min-height:1.35em}.paper .b{font-weight:800}.paper .big{font-size:2em;line-height:1.2}
 .paper .ac{text-align:center}.paper .ar{text-align:right}
 .pimg{text-align:center}.pimg img{max-width:66%;max-height:90px}
-.pimg.logo img{max-width:80%;max-height:none;width:31ch;display:block;margin:0 auto 4px}
+.pimg.logo img{max-width:100%;max-height:none;width:48ch;display:block;margin:0 auto 4px}
 .sizebar{display:flex;justify-content:center;margin:0 0 8px}
 .sizebtn{min-height:48px;min-width:48px;padding:0 16px;border-radius:12px;border:2px solid var(--gt2);background:#fff;color:var(--g2);font-weight:700;font-size:16px}
 .sizebtn.on{background:var(--g2);color:#fff;border-color:var(--g2)}
@@ -15,4 +15,4 @@
 .paperwrap.actual{overflow-x:auto;margin:0 -16px;padding:0 16px}
 .paperwrap.actual .paper .pl{min-height:0}
 .paperwrap.actual .pimg img{width:auto;max-width:32ch;max-height:11.7ch;margin:0 auto}
-.paperwrap.actual .pimg.logo img{width:36.7ch;max-width:none;max-height:none}
+.paperwrap.actual .pimg.logo img{width:48ch;max-width:none;max-height:none}

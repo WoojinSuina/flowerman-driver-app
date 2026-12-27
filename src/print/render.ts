@@ -15,10 +15,10 @@ const BASE = 576;
 export async function renderReceipt(lines: RLine[], width: number): Promise<Mono> {
   const k = width / BASE;
   const cw = width / WIDTH; // dots per letter
-  const lh = Math.round(30 * k); // dots per line
+  const lh = Math.round(26 * k); // dots per line (a little tighter than the 30 of ESC/POS printers, to save paper)
   const imgs = new Map<string, Mono>();
   for (const l of lines) if (l.t === "image" && !imgs.has(l.dataUrl))
-    imgs.set(l.dataUrl, await toMono(l.dataUrl, Math.round((l.logo ? 440 : 384) * k), Math.round((l.logo ? 96 : 140) * k)));
+    imgs.set(l.dataUrl, await toMono(l.dataUrl, Math.round((l.logo ? 576 : 384) * k), Math.round((l.logo ? 64 : 140) * k)));
 
   // 1) layout
   type Row = { y: number; h: number; l: RLine };

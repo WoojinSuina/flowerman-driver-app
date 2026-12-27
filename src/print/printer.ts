@@ -88,7 +88,7 @@ async function linesToBytes(all: RLine[][], printer: PrinterChoice): Promise<Uin
   } else {
     const images = new Map<string, Mono>();
     for (const lines of all) {
-      for (const l of lines) if (l.t === "image" && !images.has(l.dataUrl)) images.set(l.dataUrl, await toMono(l.dataUrl, l.logo ? 440 : 384, l.logo ? 96 : 140));
+      for (const l of lines) if (l.t === "image" && !images.has(l.dataUrl)) images.set(l.dataUrl, await toMono(l.dataUrl, l.logo ? 576 : 384, l.logo ? 64 : 140));
       parts.push(encode(lines, images));
     }
   }

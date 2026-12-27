@@ -6,7 +6,7 @@
 import type { Invoice } from "../domain/types";
 import { money, usDate } from "../domain/money";
 import { paidAmount } from "../domain/invoice";
-import { LOGO } from "./logo";
+import { HEADER } from "./logo";
 
 export const WIDTH = 48;
 
@@ -76,8 +76,8 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   const rule = (ch: "-" | "=" = "-") => push({ t: "rule", ch });
   const total = (label: string, v: number) => push(T(lr("", `${label} ${money(v)}`), { bold: true }));
 
-  push({ t: "image", dataUrl: LOGO, logo: true });
-  BUSINESS.lines.forEach((l) => push(T(l, { align: "c" })));
+  // Compact header: logo, name, address and phone in one band (the address is drawn in the picture).
+  push({ t: "image", dataUrl: HEADER, logo: true });
   rule();
 
   if (inv.correction) {
@@ -89,13 +89,14 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   if (inv.kind === "consign-settle") push(T("CONSIGNMENT - LAST WEEK'S INVOICE", { align: "c", bold: true }), T("SETTLED", { align: "c", bold: true }));
   if (inv.kind === "consign-drop") push(T("CONSIGNMENT - DELIVERY INVOICE", { align: "c", bold: true }));
 
+  // Two facts per line to keep the receipt short.
   if (inv.kind === "consign-settle") {
-    push(T(lr("Delivered:", usDate(inv.deliveryDate))), T(lr("Settled:", usDate(inv.visitDate))));
-  } else push(T(lr("Date:", usDate(inv.deliveryDate))));
-  push(T(lr("Invoice #:", inv.no)), T(lr("Store #:", String(inv.store.num))));
-  push(T(inv.store.name, { bold: true }));
-  push(T(inv.store.addr));
-  if (inv.store.city) push(T(inv.store.city));
+    push(T(lr("Delivered: " + usDate(inv.deliveryDate), "Settled: " + usDate(inv.visitDate))));
+    push(T(lr("Invoice #: " + inv.no, "")));
+  } else push(T(lr("Date: " + usDate(inv.deliveryDate), "Invoice #: " + inv.no)));
+  push(T(`Store #${inv.store.num}  ${inv.store.name}`, { bold: true }));
+  const where = [inv.store.addr, inv.store.city].filter(Boolean).join(", ");
+  if (where) wrap(where).forEach((l) => push(T(l)));
   rule("=");
 
   const delivered = (title: string) => {
@@ -170,14 +171,12 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
     wrap("Not due today. Next visit we count the unsold flowers and the store pays only for what sold.").forEach((l) => push(T(l)));
   }
 
-  push({ t: "feed", n: 1 });
   if (inv.signature) push({ t: "image", dataUrl: inv.signature });
   else push({ t: "feed", n: 3 });
   push(T("________________________________"));
   push(T(inv.kind === "consign-drop" ? "Received by (store employee)" : "Employee signature"));
-  push({ t: "feed", n: 1 });
   push(T(inv.kind === "consign-drop" ? "*** STORE KEEPS THIS COPY ***" : "*** CUSTOMER COPY ***", { align: "c", bold: true }));
   if (inv.version > 1) push(T(`Version ${inv.version}`, { align: "c" }));
-  push({ t: "feed", n: 4 });
+  push({ t: "feed", n: 3 });
   return L;
 }

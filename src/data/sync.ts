@@ -49,7 +49,10 @@ export async function ensureNumbers(fetcher: typeof fetch = fetch) {
 export type RouteChoice = { id: string; name: string; stops: number };
 export async function listRoutes(fetcher: typeof fetch = fetch) {
   const s = await getSettings();
-  return officeApi<RouteChoice[]>(s, "/api/routes?device=" + encodeURIComponent(s.deviceId), undefined, fetcher);
+  // Only routes the office scheduled for today.
+  const d = new Date(), p = (n: number) => String(n).padStart(2, "0");
+  const today = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return officeApi<RouteChoice[]>(s, "/api/routes?device=" + encodeURIComponent(s.deviceId) + "&date=" + today, undefined, fetcher);
 }
 
 export async function fetchBundle(routeId: string, date: string, fetcher: typeof fetch = fetch) {

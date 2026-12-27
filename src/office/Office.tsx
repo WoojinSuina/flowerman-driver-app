@@ -15,7 +15,7 @@ type Usual = { product_id: string; season: Season; price: number; retail: number
 type Store = { num: number; name: string; addr: string; city: string; type: "cash" | "consign"; kind: "gas" | "salon"; active: number };
 type Price = { store_num: number; product_id: string; season: Season; price: number; retail: number | null };
 type Preset = { store_num: number; product_id: string; season: Season; qty: number };
-type Route = { id: string; name: string; stops: number[] };
+type Route = { id: string; name: string; stops: number[]; days: number[]; extraDates: string[] };
 type Device = { device_id: string; driver: string; route_id: string | null; block_start: number | null; block_end: number | null; last_seen: string | null };
 type ConsignStart = { store_num: number; invoice_no: string; date: string; qty: Record<string, number> };
 type All = {
@@ -209,6 +209,7 @@ function Routes({ d, save }: { d: All; save: Save }) {
             <h2><AutoInput label="Route name" value={route.name} onSave={async (v) => { await save("route", { id: route.id, name: v }); }} /></h2>
             {route.stops.length === 0 && <button className="link bad" onClick={() => void save("route", { id: route.id, name: route.name, remove: true })}>Delete route</button>}
           </div>
+          <RouteDays r={route} save={save} />
           <p className="muted">Stop order the driver sees. Click a store to see its next invoice.</p>
           <table className="tbl">
             <thead><tr><th>#</th><th>Store</th><th>Type</th><th>Address</th><th className="r">Order</th></tr></thead>
@@ -245,6 +246,29 @@ function Routes({ d, save }: { d: All; save: Save }) {
           <button className="btn ghost" onClick={() => window.print()}>Print</button>
         </Popup>
       )}
+    </div>
+  );
+}
+
+const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** Which days the phone shows this route, plus one-off extra dates (holiday week, a missed day). */
+function RouteDays({ r, save }: { r: Route; save: Save }) {
+  const [extra, setExtra] = useState(todayISO());
+  const [e, setE] = useState("");
+  const toggle = (d: number) => void save("route-days", { routeId: r.id, days: r.days.includes(d) ? r.days.filter((x) => x !== d) : [...r.days, d] });
+  return (
+    <div className="days">
+      <div className="dayrow"><b>Delivery days</b>
+        {DAY.map((n, i) => <button key={n} className={"day" + (r.days.includes(i) ? " on" : "")} aria-pressed={r.days.includes(i)} onClick={() => toggle(i)}>{n}</button>)}
+      </div>
+      <p className="tiny">{r.days.length ? `The driver's phone only shows this route on ${r.days.map((d) => DAY[d]).join(", ")}${r.extraDates.length ? " and the extra dates below" : ""}.` : "No days picked yet, so the phone shows this route every day."}</p>
+      <div className="dayrow"><b>Extra date</b>
+        <input type="date" value={extra} onChange={(ev) => setExtra(ev.target.value)} />
+        <button className="btn small ghost" onClick={async () => { try { await save("route-date", { routeId: r.id, date: extra }); setE(""); } catch (x) { setE((x as Error).message); } }}>Add</button>
+        {r.extraDates.map((d) => <span key={d} className="chip">{usDate(d)} <button aria-label={"Remove " + usDate(d)} onClick={() => void save("route-date", { routeId: r.id, date: d, remove: true })}>✕</button></span>)}
+      </div>
+      <p className="tiny">For a one-off delivery on another day, like a holiday week or a missed day made up.</p>
+      {e && <p className="bad">{e}</p>}
     </div>
   );
 }

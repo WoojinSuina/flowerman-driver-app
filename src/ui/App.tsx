@@ -42,7 +42,8 @@ export default function App() {
   const [paidStr, setPaidStr] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [ask, setAsk] = useState<null | { kind: "notnext"; num: number; next: number } | { kind: "fix"; text: string }>(null);
+  const [ask, setAsk] = useState<null | { kind: "notnext"; num: number; next: number } | { kind: "fix"; text: string } | { kind: "oldroute"; b: RouteBundle }>(null);
+  const [showEarlier, setShowEarlier] = useState(false);
   const [sync, setSync] = useState<SyncState | null>(null);
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   const body = useRef<HTMLDivElement>(null);
@@ -94,30 +95,35 @@ export default function App() {
   };
 
   const [choices, setChoices] = useState<RouteChoice[] | null>(null);
-  const getRoute = async (routeId: string) => {
-    setBusy("Downloading today's route…");
+  /** Downloads today's routes. A day can have two routes: a phone the office tied to one route gets only that one, otherwise all of today's. */
+  const getRoutes = async (ids: string[]) => {
+    setBusy(ids.length > 1 ? `Downloading today's ${ids.length} routes…` : "Downloading today's route…");
     try {
-      const b = await fetchBundle(routeId, todayISO());
-      b.downloadedAt = new Date().toISOString();
-      const had = await db.bundles.get(b.id);
-      // Never overwrite a route the driver already started today.
-      if (!had) await db.bundles.put(b);
+      const got: RouteBundle[] = [];
+      for (const id of ids) {
+        const b = await fetchBundle(id, todayISO());
+        b.downloadedAt = new Date().toISOString();
+        // Never overwrite a route the driver already started today.
+        if (!(await db.bundles.get(b.id))) await db.bundles.put(b);
+        got.push((await db.bundles.get(b.id))!);
+      }
       setChoices(null);
       await loadBundles();
       setSettings(await getSettings());
-      await openBundle((await db.bundles.get(b.id))!);
+      if (got.length === 1) await openBundle(got[0]);
     } catch (e) {
       setErr("Couldn't download the route. " + (e as Error).message);
     } finally { setBusy(null); }
   };
+  const getRoute = (id: string) => getRoutes([id]);
   const downloadRoute = async () => {
-    setBusy("Looking up routes…");
+    setErr(null);
+    setBusy("Looking up today's routes…");
     try {
       const list = await listRoutes();
       setBusy(null);
-      if (list.length === 0) return setErr("The office has no routes yet.");
-      if (list.length === 1) return void (await getRoute(list[0].id));
-      setChoices(list);
+      if (list.length === 0) return setErr("No route is scheduled for today. If there should be, the office can add today as an extra day.");
+      await getRoutes(list.map((r) => r.id));
     } catch (e) {
       setBusy(null);
       setErr("Couldn't download the route. " + (e as Error).message);
@@ -230,23 +236,40 @@ export default function App() {
 
         {screen === "routes" && (
           <>
-            <div className="lbl">Which route are you driving today?</div>
-            {bundles.filter((b) => !allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done={false} onClick={() => openBundle(b)} />)}
-            {bundles.length === 0 && <p className="muted">No route on this phone yet. Download today's route while you still have signal.</p>}
-            {choices && <>
-              <div className="lbl">Pick today's route</div>
-              {choices.map((r) => (
-                <button key={r.id} className="storecard" onClick={() => void getRoute(r.id)}>
-                  <span className="snum"><Icon n="download" s={20} /></span><span className="sinfo"><b>{r.name}</b><small>{r.stops} stops</small></span>
-                </button>
-              ))}
-            </>}
-            {settings.serverUrl && settings.phoneKey && !choices
-              ? <button className="btn" onClick={downloadRoute}><Icon n="download" s={20} />Download today's route</button>
-              : null}
-            <button className="btn ghost" onClick={loadSample}><Icon n="download" s={20} />Load the sample route (practice)</button>
-            {bundles.some((b) => allDone[b.id]) && <div className="finhead">Finished</div>}
-            {bundles.filter((b) => allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done onClick={() => openBundle(b)} />)}
+            {(() => {
+              // Only today's deliveries are on the main screen, so nobody opens another day's route by mistake.
+              const today = todayISO();
+              const todays = bundles.filter((b) => b.date === today);
+              const earlier = bundles.filter((b) => b.date !== today);
+              const earlierOpen = earlier.filter((b) => !allDone[b.id]);
+              const haveReal = todays.some((b) => !b.sample);
+              return <>
+                <div className="todayhead"><small>Today</small><b>{new Date(today + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</b></div>
+                {todays.filter((b) => !allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done={false} onClick={() => openBundle(b)} />)}
+                {todays.length === 0 && !choices && <p className="muted">No route on this phone for today yet. Download today's route while you still have signal.</p>}
+                {choices && <>
+                  <div className="lbl">Pick today's route</div>
+                  {choices.map((r) => (
+                    <button key={r.id} className="storecard" onClick={() => void getRoute(r.id)}>
+                      <span className="snum"><Icon n="download" s={20} /></span><span className="sinfo"><b>{r.name}</b><small>{r.stops} stops</small></span>
+                    </button>
+                  ))}
+                </>}
+                {settings.serverUrl && settings.phoneKey && !choices
+                  ? <button className={haveReal ? "btn link" : "btn"} onClick={downloadRoute}><Icon n="download" s={20} />{haveReal ? "Check for more routes today" : "Download today's route"}</button>
+                  : null}
+                {!todays.some((b) => b.sample) && <button className="btn ghost" onClick={loadSample}><Icon n="download" s={20} />Load the sample route (practice)</button>}
+                {todays.some((b) => allDone[b.id]) && <div className="finhead">Finished today</div>}
+                {todays.filter((b) => allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done onClick={() => openBundle(b)} />)}
+                {earlier.length > 0 && (
+                  <div className="earlier">
+                    {earlierOpen.some((b) => !b.sample) && <div className="warnbar"><Icon n="alert" s={18} /><span>A route from an earlier day isn't finished. Its saved invoices still send to the office by themselves.</span></div>}
+                    <button className="btn link" aria-expanded={showEarlier} onClick={() => setShowEarlier((x) => !x)}><Icon n={showEarlier ? "x" : "clock"} s={18} />{showEarlier ? "Hide earlier days" : `Earlier days (${earlier.length})`}</button>
+                    {showEarlier && earlier.map((b) => <RouteCard key={b.id} b={b} done={!!allDone[b.id]} old onClick={() => setAsk({ kind: "oldroute", b })} />)}
+                  </div>
+                )}
+              </>;
+            })()}
             <button className="btn link" onClick={() => go("settings")}><Icon n="gear" s={18} />Settings and printer</button>
           </>
         )}
@@ -489,6 +512,15 @@ export default function App() {
           </Modal>
         );
       })()}
+      {ask?.kind === "oldroute" && (
+        <Modal>
+          <Icon n="alert" s={30} />
+          <b>This route is from {usDate(ask.b.date)}</b>
+          <span>It's not today's delivery. Only open it to look at a receipt or to finish a stop you missed.</span>
+          <button className="cta" onClick={() => { const b = ask.b; setAsk(null); void openBundle(b); }}>Open the {usDate(ask.b.date)} route</button>
+          <button className="asknot" onClick={() => setAsk(null)}>Cancel</button>
+        </Modal>
+      )}
       {ask?.kind === "fix" && (
         <Modal>
           <Icon n="alert" s={30} />
@@ -531,9 +563,9 @@ function SyncPill({ sync, online, onClick }: { sync: SyncState | null; online: b
   return <button className={"syncpill" + (!online || w ? " warn" : "")} onClick={onClick} title="Sending to the office"><Icon n={online ? "sync" : "cloudoff"} s={14} w={2.6} />{label}</button>;
 }
 
-function RouteCard({ b, done, onClick }: { b: RouteBundle; done: boolean; onClick: () => void }) {
+function RouteCard({ b, done, old, onClick }: { b: RouteBundle; done: boolean; old?: boolean; onClick: () => void }) {
   return (
-    <button className={"storecard" + (done ? " fin" : "")} onClick={onClick}>
+    <button className={"storecard" + (done ? " fin" : "") + (old ? " old" : "")} onClick={onClick}>
       <span className="snum"><Icon n="truck" s={22} /></span>
       <span className="sinfo"><b>{b.route}{b.sample ? " (practice)" : ""}</b><small>{usDate(b.date)} · {b.stops.length} stops</small></span>
       {done ? <span className="donechip"><Icon n="check" s={14} w={3} />Done</span> : <Icon n="right" s={20} />}

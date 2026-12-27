@@ -83,6 +83,15 @@ const int = (v: unknown, name: string, min = 0) => {
 };
 const centsOrNull = (v: unknown, name: string) => (v === null || v === undefined || v === "" ? null : int(v, name));
 
+/* ---------- delivery days ---------- */
+const weekday = (date: string) => new Date(date + "T12:00:00Z").getUTCDay();
+/** A route runs on its weekdays (none set = every day) and on any extra date the office added. */
+export async function runsOn(db: D1Database, route: Row, date: string) {
+  const days = String(route.days ?? "").split(",").filter(Boolean).map(Number);
+  if (days.length === 0 || days.includes(weekday(date))) return true;
+  return !!(await one(db, "SELECT 1 FROM route_dates WHERE route_id=? AND date=?", route.id, date));
+}
+
 /* ---------- route bundle ---------- */
 export async function buildBundle(db: D1Database, routeId: string, date: string): Promise<RouteBundle> {
   const route = await one(db, "SELECT * FROM routes WHERE id=?", routeId);
@@ -197,7 +206,7 @@ export async function numberBlock(db: D1Database, deviceId: string, driver: stri
 
 /* ---------- office ---------- */
 async function officeAll(db: D1Database, env: Env) {
-  const [products, usual, stores, prices, presets, routes, stops, starts, devices] = await Promise.all([
+  const [products, usual, stores, prices, presets, routes, stops, starts, extra, devices] = await Promise.all([
     all(db, "SELECT * FROM products ORDER BY sort, name"),
     all(db, "SELECT * FROM usual_prices"),
     all(db, "SELECT * FROM stores ORDER BY num"),
@@ -206,6 +215,7 @@ async function officeAll(db: D1Database, env: Env) {
     all(db, "SELECT * FROM routes ORDER BY name"),
     all(db, "SELECT * FROM route_stops ORDER BY route_id, pos"),
     all(db, "SELECT * FROM consign_start"),
+    all(db, "SELECT * FROM route_dates WHERE date >= date('now','-1 day') ORDER BY date"),
     all(db, "SELECT * FROM devices ORDER BY last_seen DESC"),
   ]);
   return {
@@ -213,7 +223,12 @@ async function officeAll(db: D1Database, env: Env) {
     nextBlock: Number(await getSetting(db, "next_block", String(FIRST_APP_INVOICE))),
     phoneKey: env.PHONE_KEY,
     products, usual, stores, prices, presets, devices,
-    routes: routes.map((r) => ({ ...r, stops: stops.filter((s) => s.route_id === r.id).map((s) => s.store_num) })),
+    routes: routes.map((r) => ({
+      ...r,
+      days: String(r.days ?? "").split(",").filter(Boolean).map(Number),
+      extraDates: extra.filter((e) => e.route_id === r.id).map((e) => e.date),
+      stops: stops.filter((s) => s.route_id === r.id).map((s) => s.store_num),
+    })),
     consignStart: starts.map((s) => ({ ...s, qty: JSON.parse(s.qty) })),
   };
 }
@@ -294,12 +309,23 @@ async function officeWrite(db: D1Database, what: string, b: any) {
     case "route": {
       const name = String(b.name ?? "").trim();
       if (!name) throw new Bad("Enter the route name.");
-      if (b.remove) { await run(db, "DELETE FROM route_stops WHERE route_id=?", b.id); await run(db, "DELETE FROM routes WHERE id=?", b.id); return; }
+      if (b.remove) { await run(db, "DELETE FROM route_stops WHERE route_id=?", b.id); await run(db, "DELETE FROM route_dates WHERE route_id=?", b.id); await run(db, "DELETE FROM routes WHERE id=?", b.id); return; }
       if (b.id) { await run(db, "UPDATE routes SET name=? WHERE id=?", name, b.id); return { id: b.id }; }
       let id = slug(name);
       while (await one(db, "SELECT 1 FROM routes WHERE id=?", id)) id += "-2";
       await run(db, "INSERT INTO routes (id,name) VALUES (?,?)", id, name);
       return { id };
+    }
+    case "route-days": {
+      const days: number[] = (b.days ?? []).map((n: unknown) => int(n, "Day")).filter((n: number) => n <= 6);
+      await run(db, "UPDATE routes SET days=? WHERE id=?", [...new Set(days)].sort().join(","), b.routeId);
+      return;
+    }
+    case "route-date": {
+      if (!isDate(b.date)) throw new Bad("Pick a date.");
+      if (b.remove) return run(db, "DELETE FROM route_dates WHERE route_id=? AND date=?", b.routeId, b.date);
+      await run(db, "INSERT OR IGNORE INTO route_dates (route_id,date) VALUES (?,?)", b.routeId, b.date);
+      return;
     }
     case "stops": {
       const nums: number[] = (b.stops ?? []).map((n: unknown) => int(n, "Store #", 1));
@@ -350,7 +376,11 @@ export default {
         if (!isPhone(req, env)) return err("Wrong phone code. Check it in the office under Phones.", 401, CORS);
         if (p === "/api/ping") return json({ ok: true, name: "FLOWERMAN office" }, 200, CORS);
         if (p === "/api/routes") {
-          const rs = await all(db, "SELECT r.id, r.name, COUNT(s.store_num) stops FROM routes r LEFT JOIN route_stops s ON s.route_id=r.id GROUP BY r.id ORDER BY r.name");
+          const date = url.searchParams.get("date");
+          let rs = await all(db, "SELECT r.id, r.name, r.days, COUNT(s.store_num) stops FROM routes r LEFT JOIN route_stops s ON s.route_id=r.id GROUP BY r.id ORDER BY r.name");
+          // Only the routes delivered on the phone's date, so nobody opens another day's delivery by mistake.
+          if (isDate(date)) { const keep: Row[] = []; for (const r of rs) if (await runsOn(db, r, date)) keep.push(r); rs = keep; }
+          rs = rs.map(({ days: _d, ...r }) => r);
           // A phone the office tied to one route only sees that route.
           const dev = url.searchParams.get("device");
           const mine = dev ? (await one(db, "SELECT route_id FROM devices WHERE device_id=?", dev))?.route_id : null;
@@ -365,6 +395,8 @@ export default {
           if (!route && dev) route = (await one(db, "SELECT route_id FROM devices WHERE device_id=?", dev))?.route_id ?? null;
           if (!route) route = (await one(db, "SELECT id FROM routes ORDER BY name LIMIT 1"))?.id ?? null;
           if (!route) throw new Bad("The office has no routes yet.", 404);
+          const rt = await one(db, "SELECT * FROM routes WHERE id=?", route);
+          if (rt && !(await runsOn(db, rt, date))) throw new Bad(`The ${rt.name} route isn't delivered on this day. The office can add it as an extra day.`, 403);
           if (dev) await touchDevice(db, dev, "");
           return json(await buildBundle(db, route, date), 200, CORS);
         }

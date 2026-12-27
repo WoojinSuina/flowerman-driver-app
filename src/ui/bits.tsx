@@ -126,6 +126,18 @@ function useView() {
   useEffect(() => { const f = () => setV(readView()); window.addEventListener("fm-view", f); return () => window.removeEventListener("fm-view", f); }, []);
   return [v, (n: Partial<typeof v>) => writeView({ ...v, ...n })] as const;
 }
+/** Set from Settings when the printer changes; default is the Brother RJ-4230B with 4 inch paper. */
+function paperSize() {
+  try {
+    const v = JSON.parse(localStorage.getItem("fm.paper") ?? "null");
+    if (v && v.printMm > 0 && v.paperMm > 0) return v as { printMm: number; paperMm: number };
+  } catch { /* storage blocked */ }
+  return { printMm: (788 / 203) * 25.4, paperMm: 102 };
+}
+export function setPaperSize(printMm: number, paperMm: number) {
+  try { localStorage.setItem("fm.paper", JSON.stringify({ printMm, paperMm })); } catch { /* storage blocked */ }
+  window.dispatchEvent(new Event("fm-view"));
+}
 let chRatio = 0;
 function monoRatio() {
   if (!chRatio) {
@@ -139,8 +151,11 @@ function monoRatio() {
 export function ReceiptView({ lines }: { lines: RLine[] }) {
   const [v, set] = useView();
   const mm = v.pxPerMm;
-  // Printer: 576 dots = 72 mm printed width, 48 letters a line (1.5 mm each), lines about 3.75 mm apart.
-  const style = v.actual ? { width: 80 * mm, maxWidth: "none", padding: `${3 * mm}px ${4 * mm}px`, fontSize: (1.5 * mm) / monoRatio(), lineHeight: (3.75 * mm) + "px" } : undefined;
+  // 48 letters fill the printed width (72 mm on 80 mm paper, 98.6 mm on the Brother's 4 inch paper);
+  // lines are 2.5 letters tall, like the printer.
+  const { printMm, paperMm } = paperSize();
+  const ch = printMm / 48, line = ch * 2.5;
+  const style = v.actual ? { width: paperMm * mm, maxWidth: "none", padding: `${3 * mm}px ${((paperMm - printMm) / 2) * mm}px`, fontSize: (ch * mm) / monoRatio(), lineHeight: (line * mm) + "px" } : undefined;
   return (
     <div className="rview">
       <div className="sizebar">
@@ -163,7 +178,7 @@ export function ReceiptView({ lines }: { lines: RLine[] }) {
         <div className="paper" role="document" style={style}>
           {lines.map((l, i) => {
             if (l.t === "rule") return <div key={i} className="pl">{l.ch.repeat(48)}</div>;
-            if (l.t === "feed") return <div key={i} style={{ height: v.actual ? l.n * 3.75 * mm : l.n * 6 }} />;
+            if (l.t === "feed") return <div key={i} style={{ height: v.actual ? l.n * line * mm : l.n * 6 }} />;
             if (l.t === "image") return <div key={i} className={"pimg" + (l.logo ? " logo" : "")}><img src={l.dataUrl} alt={l.logo ? "FLOWERMAN" : "Signature"} /></div>;
             if (l.boldTo) return <div key={i} className={"pl a" + (l.align ?? "l")}><span className="b">{l.text.slice(0, l.boldTo)}</span>{l.text.slice(l.boldTo)}</div>;
             return <div key={i} className={"pl" + (l.bold ? " b" : "") + (l.big ? " big" : "") + " a" + (l.align ?? "l")}>{l.text || " "}</div>;

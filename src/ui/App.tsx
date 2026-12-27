@@ -8,9 +8,9 @@ import {
 import { sampleBundle } from "../domain/sample";
 import { clearPractice, db, DEFAULT_BLOCK, FIRST_APP_INVOICE, getSettings, nextInvoiceNo, numbersLeft, saveCount, saveInvoices, saveSettings, type Settings } from "../data/db";
 import { connectOffice, fetchBundle, listRoutes, onSync, refreshWaiting, startAutoSync, syncNow, type RouteChoice, type SyncState } from "../data/sync";
-import { canPrint, findPrinters, printInvoices, testPrint, type PrinterChoice } from "../print/printer";
+import { canPrint, findPrinters, paperOf, paperWidthMm, printerKind, printInvoices, printWidthMm, testPrint, type PrinterChoice } from "../print/printer";
 import { receiptLines } from "../print/receipt";
-import { Bunny, Icon, Modal, ReceiptView, SigPad, Stepper } from "./bits";
+import { Bunny, Icon, Modal, ReceiptView, SigPad, Stepper, setPaperSize } from "./bits";
 
 type Screen = "routes" | "stops" | "stop" | "sign" | "pay" | "printed" | "count" | "thanks" | "settings";
 const TITLES: Record<Screen, string> = {
@@ -616,13 +616,16 @@ function SettingsScreen({ settings, sync, onChange }: { settings: Settings; sync
   const [connecting, setConnecting] = useState(false);
   const [officeMsg, setOfficeMsg] = useState<string | null>(null);
   const [found, setFound] = useState<PrinterChoice[] | null>(null);
+  const [addr, setAddr] = useState("");
+  const pr = settings.printer;
+  const setPrinter = async (p: PrinterChoice) => { await onChange({ printer: p }); setPaperSize(printWidthMm(p), paperWidthMm(p)); };
   const [msg, setMsg] = useState<string | null>(null);
   const [startNo, setStartNo] = useState(String(settings.block?.next ?? FIRST_APP_INVOICE));
   const b = settings.block;
   const scan = async () => {
     setMsg("Looking for printers… Make sure the printer is turned on.");
     try { const list = await findPrinters(); setFound(list); setMsg(list.length ? null : "No printer found. Turn it on, hold it close and try again."); }
-    catch (e) { setMsg("Couldn't search: " + (e as Error).message + ". Allow Bluetooth for this app and try again."); }
+    catch (e) { setMsg((e as Error).message); }
   };
   const startN = parseInt(startNo, 10);
   const startOk = !isNaN(startN) && startN >= FIRST_APP_INVOICE && startN < 10_000_000;
@@ -634,16 +637,43 @@ function SettingsScreen({ settings, sync, onChange }: { settings: Settings; sync
       </section>
       <section>
         <h3>Printer</h3>
-        <p>{settings.printer ? <>Using <b>{settings.printer.name}</b></> : "No printer picked yet."}</p>
+        <p>{pr ? <>Using <b>{pr.name}</b></> : "No printer picked yet."}</p>
         {canPrint() ? (
           <>
+            <p className="muted small">Turn the printer on first. A Brother RJ-4230B shows up with a name starting "RJ-4230B".</p>
             <button className="btn ghost" onClick={scan}><Icon n="bt" s={18} />Find printer</button>
             {found?.map((p) => (
-              <button key={p.address} className="storecard" onClick={async () => { await onChange({ printer: p }); setFound(null); setMsg("Printer saved."); }}>
-                <span className="snum"><Icon n="printer" s={20} /></span><span className="sinfo"><b>{p.name}</b><small>{p.address}</small></span>
+              <button key={p.address} className="storecard" onClick={async () => { await setPrinter(p); setFound(null); setMsg("Printer saved. Print a test page to check it."); }}>
+                <span className="snum"><Icon n="printer" s={20} /></span><span className="sinfo"><b>{p.name}</b><small>{p.address}{printerKind(p) === "brother" ? " · Brother" : ""}</small></span>
               </button>
             ))}
-            {settings.printer && <button className="btn ghost" onClick={async () => { try { await testPrint(settings.printer!); setMsg("Test page sent."); } catch { setMsg("Can't reach the printer. Is it on?"); } }}><Icon n="printer" s={18} />Print a test page</button>}
+            {found && found.length === 0 && <p className="muted small">Not in the list? Pair the printer in the phone's Bluetooth settings, or type its Bluetooth address below (it's on the printer's settings printout).</p>}
+            <details className="manual">
+              <summary>Type the printer's Bluetooth address</summary>
+              <label className="field"><span>Bluetooth address (like 00:80:77:12:34:56)</span><input value={addr} autoCapitalize="characters" onChange={(e) => setAddr(e.target.value)} /></label>
+              <button className="btn ghost" disabled={!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(addr.trim())} onClick={async () => { await setPrinter({ address: addr.trim().toUpperCase(), name: "Brother RJ-4230B", kind: "brother" }); setMsg("Printer saved. Print a test page to check it."); }}>Use this address</button>
+            </details>
+            {pr && (
+              <>
+                <label className="field"><span>Printer type</span>
+                  <select value={printerKind(pr)} onChange={(e) => void setPrinter({ ...pr, kind: e.target.value as "brother" | "escpos" })}>
+                    <option value="brother">Brother RuggedJet (RJ-4230B)</option>
+                    <option value="escpos">Receipt printer (ESC/POS, e.g. Rongta)</option>
+                  </select></label>
+                {printerKind(pr) === "brother" && (
+                  <>
+                    <label className="field"><span>Paper width</span>
+                      <select value={paperOf(pr)} onChange={(e) => void setPrinter({ ...pr, paper: Number(e.target.value) as 58 | 80 | 102 })}>
+                        <option value={102}>4 inch (102 mm)</option>
+                        <option value={80}>3 inch (80 mm)</option>
+                        <option value={58}>2 inch (58 mm)</option>
+                      </select></label>
+                    <label className="chkrow"><input type="checkbox" checked={!!pr.mirror} onChange={(e) => void setPrinter({ ...pr, mirror: e.target.checked })} />The test page printed backwards (mirror it)</label>
+                  </>
+                )}
+                <button className="btn ghost" onClick={async () => { try { setMsg("Printing the test page…"); await testPrint(pr); setMsg("Test page sent. LEFT should be on the left."); } catch (e) { setMsg((e as Error).message || "Can't reach the printer. Is it on?"); } }}><Icon n="printer" s={18} />Print a test page</button>
+              </>
+            )}
           </>
         ) : <p className="muted">Printing works in the Android app. In a web browser, receipts show on screen instead.</p>}
         {msg && <p className="note">{msg}</p>}

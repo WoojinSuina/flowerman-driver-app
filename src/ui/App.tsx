@@ -128,7 +128,7 @@ export default function App() {
   const stop: StopPlan | null = useMemo(() => bundle?.stops.find((s) => s.store.num === storeNum) ?? null, [bundle, storeNum]);
   const products = bundle?.products ?? [];
   const m = stop && visit ? stopMath(products, stop, visit) : null;
-  const due = m ? Math.max(0, m.due) : 0;
+  const due = m ? m.due : 0; // negative: pay the store back
   const pay: Payment = visit?.payment ?? defaultPayment(due);
 
   const update = (patch: Partial<Visit>) => {
@@ -171,7 +171,7 @@ export default function App() {
 
   const finishStop = async () => {
     if (!bundle || !stop || !visit || !m) return;
-    const payment: Payment = m.due <= 0 ? { method: "none", paid: 0, note: "" } : pay;
+    const payment: Payment = m.due === 0 ? { method: "none", paid: 0, note: "" } : pay;
     if (!paymentOk(payment, due)) return;
     try {
       // Practice route: "P" numbers, so practice never uses up real invoice numbers.
@@ -331,8 +331,40 @@ export default function App() {
 
         {screen === "pay" && stop && visit && m && (
           <>
-            <div className="duebox"><small>Amount due · Store #{stop.store.num}</small><b>{money(due)}</b>{m.due < 0 && <em>Store credit {money(-m.due)}: nothing to collect</em>}</div>
+            {due < 0
+              ? <div className="duebox payback"><small>Pay the store back · Store #{stop.store.num}</small><b>{money(-due)}</b><em>Returns are more than today's delivery. Give the store this amount in cash.</em></div>
+              : <div className="duebox"><small>Amount due · Store #{stop.store.num}</small><b>{money(due)}</b></div>}
             <DueMath m={m} />
+            {due < 0 && (
+              <>
+                <div className="mgrid two">
+                  <button className={pay.method !== "none" ? "on" : ""} onClick={() => update({ payment: { method: "cash", paid: due, note: "" } })}><Icon n="cash" s={24} />Paid back in cash</button>
+                  <button className={pay.method === "none" ? "on" : ""} onClick={() => update({ payment: { method: "none", paid: 0, note: pay.note } })}><Icon n="x" s={24} />Not paid back</button>
+                </div>
+                {pay.method !== "none" && (
+                  <>
+                    <div className="paidrow">
+                      <div><small>Amount paid back</small>
+                        {editPaid
+                          ? <input autoFocus inputMode="decimal" aria-label="Amount paid back" value={paidStr} onChange={(e) => { setPaidStr(e.target.value); const c = parseMoney(e.target.value); if (c !== null) update({ payment: { ...pay, method: "cash", paid: -c } }); }} />
+                          : <b className="paidlock">{money(-pay.paid)}</b>}
+                      </div>
+                      <button className={"editbtn" + (editPaid ? " on" : "")} onClick={() => { if (!editPaid) setPaidStr((-pay.paid / 100).toFixed(2)); setEditPaid((x) => !x); }}>
+                        <Icon n={editPaid ? "check" : "pen"} s={16} w={2.4} />{editPaid ? "Done" : "Edit"}
+                      </button>
+                    </div>
+                    {!editPaid && pay.paid === due && <small className="paidhint">Full amount. Tap Edit only if you give back a different amount.</small>}
+                    {editPaid && parseMoney(paidStr) === null && <small className="paidhint bad">Type an amount like 4.19</small>}
+                  </>
+                )}
+                {paymentNeedsNote(pay, due) && (
+                  <label className="field">
+                    <span>{pay.method === "none" ? "Why wasn't the store paid back?" : "Why was the amount changed?"} <em>required, prints on the receipt</em></span>
+                    <textarea rows={2} value={pay.note} placeholder="e.g. Store keeps the credit for next week" onChange={(e) => update({ payment: { ...pay, note: e.target.value } })} />
+                  </label>
+                )}
+              </>
+            )}
             {due > 0 && (
               <>
                 <div className="lbl">How did they pay?</div>
@@ -422,12 +454,13 @@ export default function App() {
             setEditDel(false); setEditPaid(false);
             // amounts may have changed: start the payment again at the full amount, keeping the method
             const pv = visit.payment;
-            update({ payment: pv ? { method: pv.method, paid: pv.method === "none" ? 0 : due, note: pv.method === "none" ? pv.note : "" } : null });
+            // paying back is always cash
+            update({ payment: pv ? { method: pv.method === "none" ? "none" : due < 0 ? "cash" : pv.method, paid: pv.method === "none" ? 0 : due, note: pv.method === "none" ? pv.note : "" } : null });
             go("sign");
           }}>Next: check & sign<Icon n="right" s={20} w={2.6} /></button>}
           {screen === "sign" && <button className="cta" disabled={!visit.signature} onClick={() => go("pay")}>{visit.signature ? "Next: payment" : "Sign to continue"}<Icon n="right" s={20} w={2.6} /></button>}
           {screen === "pay" && (() => {
-            const p = m.due <= 0 ? { method: "none" as const, paid: 0, note: "" } : pay;
+            const p = m.due === 0 ? { method: "none" as const, paid: 0, note: "" } : pay;
             const ok = paymentOk(p, due) && !(editPaid && parseMoney(paidStr) === null);
             return <button className="cta" disabled={!ok || !!busy} onClick={() => { setEditPaid(false); void finishStop(); }}><Icon n="printer" s={20} />{ok ? (visit.fixing ? "Print corrected receipt" : isConsign(stop) ? "Print 2 receipts" : "Print receipt") : "Write a note to continue"}</button>;
           })()}
@@ -487,7 +520,7 @@ function DueMath({ m }: { m: ReturnType<typeof stopMath> }) {
   return (
     <div className="duemath" aria-label="How the amount due is calculated">
       {rows.map(([a, b]) => <div key={a}><span>{a}</span><span>{b}</span></div>)}
-      <div className="duetot"><span>Amount due</span><b>{money(Math.max(0, m.due))}</b></div>
+      <div className="duetot"><span>Amount due</span><b className={m.due < 0 ? "neg" : ""}>{money(m.due)}</b></div>
     </div>
   );
 }
@@ -565,6 +598,7 @@ function MoneyCountScreen({ bundle, invoices, prev, onSave }: { bundle: RouteBun
   const [why, setWhy] = useState("");
   const recount = !!prev;
   const exp = expectedMoney(invoices);
+  const paidBack = invoices.reduce((t, i) => t + (i.payment && i.payment.method !== "none" && i.payment.paid < 0 ? -i.payment.paid : 0), 0);
   const num = (s: string) => { const n = parseInt(s, 10); return isNaN(n) || n < 0 ? 0 : n; };
   const billN = Object.fromEntries(BILLS.map((b) => [String(b), num(bills[String(b)] ?? "")]));
   const coinC = parseMoney(coins || "0") ?? 0;
@@ -585,6 +619,7 @@ function MoneyCountScreen({ bundle, invoices, prev, onSave }: { bundle: RouteBun
       <div className="lbl">Count everything you collected on the {bundle.route} route</div>
       <div className="cbox">
         <div className="chead"><b>Cash</b><span>Should be {money(exp.cash)}</span></div>
+        {paidBack > 0 && <p className="muted small">Already takes off {money(paidBack)} you paid back to stores.</p>}
         {BILLS.map((b) => (
           <div className="crow" key={b}><span>${b} bills</span><input inputMode="numeric" placeholder="0" aria-label={`$${b} bills`} value={bills[String(b)] ?? ""} onChange={digits((v) => setBills((x) => ({ ...x, [String(b)]: v })))} /><b>{money(billN[String(b)] * b * 100)}</b></div>
         ))}

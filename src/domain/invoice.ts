@@ -63,11 +63,12 @@ export function stopMath(products: Product[], s: StopPlan, v: Pick<Visit, "deliv
 export const maxReturn = (s: StopPlan, productId: string) =>
   isConsign(s) ? (s.lastDrop?.qty[productId] ?? 0) : 999;
 
-export const defaultPayment = (due: Cents): Payment => ({ method: "cash", paid: Math.max(0, due), note: "" });
+/** Negative due = returns were worth more than today's delivery: the driver pays the store back in cash (paid is negative). */
+export const defaultPayment = (due: Cents): Payment => ({ method: "cash", paid: due, note: "" });
 
 /** Paid amount differs from the full amount (or not paid at all): a written reason is required. */
 export const paymentNeedsNote = (p: Payment, due: Cents) =>
-  Math.max(0, due) > 0 && (p.method === "none" ? true : p.paid !== Math.max(0, due));
+  due !== 0 && (p.method === "none" ? true : p.paid !== due);
 
 export const paymentOk = (p: Payment, due: Cents) => !paymentNeedsNote(p, due) || p.note.trim().length > 0;
 
@@ -162,7 +163,8 @@ export function makeInvoices(c: PrintContext): Invoice[] {
 
 /** What the money count should come to, from the latest version of every paid invoice on the route. */
 export function expectedMoney(invoices: Invoice[]) {
-  const paid = invoices.filter((i) => i.payment && i.payment.method !== "none" && i.payment.paid > 0);
+  // Money paid back to a store is negative, so it lowers the cash the driver should have.
+  const paid = invoices.filter((i) => i.payment && i.payment.method !== "none" && i.payment.paid !== 0);
   const by = (m: string) => paid.filter((i) => i.payment!.method === m);
   const sum = (xs: Invoice[]) => xs.reduce((t, i) => t + i.payment!.paid, 0);
   return {

@@ -472,7 +472,7 @@ function Invoices({ d }: { d: All }) {
                 <td className="r">{i.kind === "consign-settle" ? "" : money(i.totals.received)}</td>
                 <td className="r">{i.kind === "cash" ? money(i.totals.credit) : ""}</td>
                 <td className="r">{i.kind === "consign-drop" ? <span className="muted">next visit</span> : money(i.totals.due)}</td>
-                <td className={"r" + (i.payment && i.payment.paid !== i.totals.due ? " warn" : "")}>{i.payment ? money(i.payment.paid) + (i.payment.method !== "cash" ? " " + (i.payment.method === "mo" ? "MO" : i.payment.method) : "") : ""}{i.payment?.note ? <small className="muted"> “{i.payment.note}”</small> : null}</td>
+                <td className={"r" + (i.payment && i.payment.paid !== i.totals.due ? " warn" : "")}>{i.payment ? (i.payment.paid < 0 ? money(-i.payment.paid) + " paid back" : money(i.payment.paid) + (i.payment.method !== "cash" ? " " + (i.payment.method === "mo" ? "MO" : i.payment.method) : "")) : ""}{i.payment?.note ? <small className="muted"> “{i.payment.note}”</small> : null}</td>
                 <td>{i.driver}</td>
               </tr>
             )))}

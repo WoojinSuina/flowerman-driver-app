@@ -119,3 +119,16 @@ describe("money count", () => {
     });
   });
 });
+
+describe("returns worth more than the delivery", () => {
+  it("amount due goes negative and the driver pays the store back", async () => {
+    const { defaultPayment, paymentNeedsNote, expectedMoney } = await import("../src/domain/invoice");
+    const p = defaultPayment(-419);
+    expect(p).toEqual({ method: "cash", paid: -419, note: "" });
+    expect(paymentNeedsNote(p, -419)).toBe(false);
+    expect(paymentNeedsNote({ method: "none", paid: 0, note: "" }, -419)).toBe(true);
+    expect(paymentNeedsNote({ method: "cash", paid: -300, note: "" }, -419)).toBe(true);
+    const inv = (paid: number) => ({ payment: { method: "cash", paid, note: "" } }) as any;
+    expect(expectedMoney([inv(5000), inv(-419)]).cash).toBe(4581);
+  });
+});

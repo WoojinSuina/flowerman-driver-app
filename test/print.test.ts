@@ -94,3 +94,18 @@ describe("ESC/POS bytes", () => {
     expect(chunks(new Uint8Array(1100)).map((c) => c.length)).toEqual([512, 512, 76]);
   });
 });
+
+describe("pay-back receipt", () => {
+  it("shows a negative amount due and the money paid back", () => {
+    const s10 = B.stops.find((s) => s.store.num === 10)!;
+    const v = { ...freshVisit(B.id, s10), delivered: { rose: 1 }, returned: { rose: 6, bear: 1 }, payment: { method: "cash" as const, paid: 0, note: "" } };
+    const [inv0] = makeInvoices({ bundle: B, stop: s10, visit: v, driver: "", deviceId: "p", now: "t", invoiceNo: "1000001", existing: {} });
+    const due = inv0.totals.due;
+    expect(due).toBe(279 - 6 * 279 - 1399);
+    const [inv] = makeInvoices({ bundle: B, stop: s10, visit: { ...v, payment: { method: "cash", paid: due, note: "" } }, driver: "", deviceId: "p", now: "t", invoiceNo: "1000001", existing: {} });
+    const text = receiptLines(inv).filter((l) => l.t === "text").map((l: any) => l.text).join("\n");
+    expect(text).toMatch(/AMOUNT DUE\s+-\$27\.94/);
+    expect(text).toMatch(/Paid back to store \(cash\):\s+\$27\.94/);
+    expect(text).toMatch(/Remaining balance:\s+\$0\.00/);
+  });
+});

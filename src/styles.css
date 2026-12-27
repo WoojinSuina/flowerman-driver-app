@@ -176,3 +176,6 @@ input,textarea{font:inherit;color:inherit}
 .chkrow input{width:24px;height:24px;accent-color:var(--g)}
 details.manual{margin:8px 0}
 details.manual summary{min-height:48px;display:flex;align-items:center;color:var(--g);font-weight:700;cursor:pointer}
+.duebox.payback{background:#fff7ed;border:2px solid #fdba74;color:#9a3412}.duebox.payback b{color:#9a3412}.duebox.payback small{color:#9a3412}
+.duetot b.neg{color:#9a3412}
+.mgrid.two{grid-template-columns:1fr 1fr}

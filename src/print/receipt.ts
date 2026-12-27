@@ -107,7 +107,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   };
 
   const payment = () => {
-    const due = Math.max(0, inv.totals.due);
+    const due = inv.totals.due; // negative: we pay the store back
     rule("=");
     // How the amount due is worked out
     if (inv.kind === "cash") {
@@ -121,18 +121,24 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
       push(T(lr("Returned", "- " + money(back))));
       push(T(lr("", "-----------")));
     }
-    if (inv.totals.due < 0) {
-      push(T(lr("STORE CREDIT", money(-inv.totals.due)), { bold: true }));
-      push(T("Credit is more than today's delivery."));
-    } else push(T(lr("AMOUNT DUE", money(due)), { bold: true, big: false }));
+    push(T(lr("AMOUNT DUE", money(due)), { bold: true }));
+    if (due < 0) wrap("Returns are more than today's delivery, so we pay the store back.").forEach((l) => push(T(l)));
     const p = inv.payment;
     if (p) {
       const paid = paidAmount(p);
       rule();
       push(T("PAYMENT", { bold: true }));
-      push(T(lr("Payment method:", METHOD[p.method])));
-      push(T(lr("Amount paid:", money(paid))));
-      push(T(lr("Remaining balance:", money(Math.max(0, due - paid))), { bold: true }));
+      if (due < 0) {
+        if (p.method === "none") push(T(lr("Not paid back. Store credit:", money(-due)), { bold: true }));
+        else {
+          push(T(lr("Paid back to store (cash):", money(-paid))));
+          push(T(lr("Remaining balance:", money(due - paid)), { bold: true }));
+        }
+      } else {
+        push(T(lr("Payment method:", METHOD[p.method])));
+        push(T(lr("Amount paid:", money(paid))));
+        push(T(lr("Remaining balance:", money(Math.max(0, due - paid))), { bold: true }));
+      }
       if (p.note.trim()) wrap("Note: " + p.note.trim()).forEach((l) => push(T(l)));
     }
   };

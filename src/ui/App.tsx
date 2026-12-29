@@ -601,26 +601,13 @@ function SignSummary({ stop, visit, products, m }: { stop: StopPlan; visit: Visi
         {ret.length > 0 && <>
           <div className="sumcap">Last week's delivery</div>
           <div className="sumrow c4 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span>Last Week</span><span className="hl">Return</span></div>
-          {ret.map((p) => {
-            // The math across each row: last week - returned = sold, x cost = amount (Woojin asked).
-            const last = stop.lastDrop?.qty[p.id] ?? 0, back = visit.returned[p.id] ?? 0, cost = lp(p.id)?.price ?? 0;
-            return (
-              <div className="sumrow c4" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={lp(p.id)?.retail} small /></span><Cost c={cost} /><b className="dim">{last}</b><b className="hl">{back}</b>
-                <span className="rowmath">{last} − {back} = {last - back} sold × {money(cost)} = <b>{money((last - back) * cost)}</b></span>
-              </div>
-            );
-          })}
+          {ret.map((p) => <div className="sumrow c4" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={lp(p.id)?.retail} small /></span><Cost c={lp(p.id)?.price ?? 0} /><b className="dim">{stop.lastDrop?.qty[p.id] ?? 0}</b><b className="hl">{visit.returned[p.id] ?? 0}</b></div>)}
         </>}
         {/* Woojin: the amount due for last week sits between last week's and this week's delivery */}
         <DueMath m={m} />
         <div className="sumcap">Today's delivery (paid next visit)</div>
         <div className="sumrow c3 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span className="hl">Delivered</span></div>
-        {del.map((p) => (
-          <div className="sumrow c3" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} /><b className="hl">{visit.delivered[p.id]}</b>
-            <span className="rowmath">{visit.delivered[p.id]} × {money(stop.prices[p.id].price)} = <b>{money(visit.delivered[p.id] * stop.prices[p.id].price)}</b></span>
-          </div>
-        ))}
-        <div className="sumtotal"><span>Today's delivery, paid next visit</span><b>{money(m.received)}</b></div>
+        {del.map((p) => <div className="sumrow c3" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} /><b className="hl">{visit.delivered[p.id]}</b></div>)}
       </div>
     );
   }

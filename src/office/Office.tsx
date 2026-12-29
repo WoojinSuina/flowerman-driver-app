@@ -489,7 +489,7 @@ function Invoices({ d }: { d: All }) {
           <tbody>
             {byStop.flatMap((g) => g.map((i) => (
               <tr key={i.key}>
-                <td><button className="link" onClick={() => setOpen(g)}>{i.no}</button>{i.version > 1 && <button className="tag fix" onClick={() => setHist(i)}>Corrected</button>}</td>
+                <td><button className="link" onClick={() => setOpen(g)}>{i.no}</button>{i.correction && <button className="tag fix" onClick={() => setHist(i)}>Corrected</button>}</td>
                 <td>#{i.store.num} {i.store.name}</td>
                 <td>{i.kind === "consign-settle" ? "Consignment, settled" : i.kind === "consign-drop" ? "Consignment, delivered" : i.kind === "salon" ? "Nail salon" : "Cash"}</td>
                 <td>{usDate(i.deliveryDate)}</td>

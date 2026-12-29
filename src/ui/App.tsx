@@ -177,8 +177,9 @@ export default function App() {
 
   const finishStop = async () => {
     if (!bundle || !stop || !visit || !m) return;
-    const payment: Payment = m.due === 0 ? { method: "none", paid: 0, note: "" } : pay;
-    if (!paymentOk(payment, due)) return;
+    // Woojin: after signing it prints right away; the store takes the receipt to the back and pays.
+    // The driver records how they paid AFTER printing (savePayment), so the printed receipt has no payment section.
+    const payment: Payment | null = m.due === 0 ? { method: "none", paid: 0, note: "" } : null;
     try {
       // Practice route: "P" numbers, so practice never uses up real invoice numbers.
       const invoiceNo = visit.invoiceNo ?? (bundle.sample ? "P" + String(Object.values(visits).filter((x) => x.invoiceNo).length + 1).padStart(3, "0") : await nextInvoiceNo());
@@ -201,8 +202,27 @@ export default function App() {
     }
   };
 
+  /** A stop that printed but whose payment isn't recorded yet. */
+  const needsPay = (v: Visit | undefined | null) => !!v && v.status === "done" && !v.payment;
+
+  const savePayment = async (p: Payment) => {
+    if (!visit || !stop) return;
+    const now = new Date().toISOString();
+    // Only the invoice the store pays on gets the payment (not the consignment delivery invoice).
+    // A new version so the office gets it; this is not a correction, so no history entry.
+    const changed = visitInvoices(visit).filter((i) => i.kind !== "consign-drop").map((i) => ({ ...i, payment: p, version: i.version + 1, updatedAt: now }));
+    const saved: Visit = { ...visit, payment: p };
+    await saveInvoices(changed, saved);
+    setInvoices((x) => ({ ...x, ...Object.fromEntries(changed.map((i) => [i.key, i])) }));
+    setVisits((x) => ({ ...x, [stop.store.num]: saved }));
+    setVisit(saved);
+    setEditPaid(false);
+    go("printed");
+    void syncNow();
+  };
+
   const startFix = async (reason: string) => {
-    const v: Visit = { ...visit!, status: "open", fixing: reason.trim(), signature: null };
+    const v: Visit = { ...visit!, status: "open", fixing: reason.trim(), signature: null, payment: null };
     await db.visits.put(v);
     setVisits((x) => ({ ...x, [v.storeNum]: v }));
     setVisit(v);
@@ -215,7 +235,7 @@ export default function App() {
     if (screen === "stops" || screen === "thanks") { void loadBundles(); return go("routes"); }
     if (screen === "stop" || screen === "printed" || screen === "count") return go("stops");
     if (screen === "sign") return go("stop");
-    if (screen === "pay") { update({ signature: null }); return go("sign"); }
+    if (screen === "pay") { update({ payment: visits[visit!.storeNum]?.payment ?? null }); return go("printed"); }
   };
 
   if (!settings) return <div className="app" />;
@@ -279,7 +299,8 @@ export default function App() {
             <div className="routehead"><b>{bundle.route}</b><small>{usDate(bundle.date)} · {order.length} stops · {order.length - todo.length} done</small></div>
             {bundle.sample && <div className="samplebar">Practice route with sample stores. Store #10 is a real example; the rest are made up.</div>}
             {routeFinished && <div className="alldone"><Icon n="check" s={20} w={3} />All stops on this route are finished.</div>}
-            {routeFinished && <button className={count ? "btn ghost" : "cta"} onClick={() => go("count")}><Icon n="cash" s={20} />{count ? "Count the money again" : "Count the money"}</button>}
+            {routeFinished && order.some((n) => needsPay(visits[n])) && <div className="warnbar"><Icon n="alert" s={18} /><span>Record the payment at {order.filter((n) => needsPay(visits[n])).map((n) => "#" + n).join(", ")} before counting the money.</span></div>}
+            {routeFinished && !order.some((n) => needsPay(visits[n])) && <button className={count ? "btn ghost" : "cta"} onClick={() => go("count")}><Icon n="cash" s={20} />{count ? "Count the money again" : "Count the money"}</button>}
             {todo.map((n, j) => {
               const s = bundle.stops.find((x) => x.store.num === n)!;
               return <StopCard key={n} s={s} n={order.indexOf(n)} next={j === 0} fixing={!!visits[n]?.fixing} onClick={() => (j === 0 ? openStop(n) : setAsk({ kind: "notnext", num: n, next: todo[0] }))} />;
@@ -287,7 +308,7 @@ export default function App() {
             {order.length - todo.length > 0 && <div className="finhead">Finished ({order.length - todo.length})</div>}
             {order.filter(isDone).map((n) => {
               const s = bundle.stops.find((x) => x.store.num === n)!;
-              return <StopCard key={n} s={s} n={order.indexOf(n)} done onClick={() => openStop(n)} />;
+              return <StopCard key={n} s={s} n={order.indexOf(n)} done nopay={needsPay(visits[n])} onClick={() => openStop(n)} />;
             })}
           </>
         )}
@@ -382,7 +403,7 @@ export default function App() {
                 )}
                 {paymentNeedsNote(pay, due) && (
                   <label className="field">
-                    <span>{pay.method === "none" ? "Why wasn't the store paid back?" : "Why was the amount changed?"} <em>required, prints on the receipt</em></span>
+                    <span>{pay.method === "none" ? "Why wasn't the store paid back?" : "Why was the amount changed?"} <em>required, saved with the invoice</em></span>
                     <textarea rows={2} value={pay.note} placeholder="e.g. Store keeps the credit for next week" onChange={(e) => update({ payment: { ...pay, note: e.target.value } })} />
                   </label>
                 )}
@@ -416,7 +437,7 @@ export default function App() {
                 )}
                 {paymentNeedsNote(pay, due) && (
                   <label className="field">
-                    <span>{pay.method === "none" ? "Why didn't they pay?" : "Why was the amount changed?"} <em>required, prints on the receipt</em></span>
+                    <span>{pay.method === "none" ? "Why didn't they pay?" : "Why was the amount changed?"} <em>required, saved with the invoice</em></span>
                     <textarea rows={2} value={pay.note} placeholder="e.g. Store will pay the rest next week" onChange={(e) => update({ payment: { ...pay, note: e.target.value } })} />
                   </label>
                 )}
@@ -429,6 +450,18 @@ export default function App() {
 
         {screen === "printed" && stop && visit && (
           <>
+            {needsPay(visit) && m && (
+              <div className="paynow">
+                <b>{due < 0 ? `Pay the store back ${money(-due)}` : `Amount due ${money(due)}`}</b>
+                <small>{due < 0 ? "Tap when you've given the store the cash." : "When the store pays, tap how they paid."}</small>
+                {due < 0
+                  ? <div className="mgrid two"><button onClick={() => savePayment({ method: "cash", paid: due, note: "" })}><Icon n="cash" s={24} />Paid back in cash</button><button onClick={() => { update({ payment: { method: "none", paid: 0, note: "" } }); go("pay"); }}><Icon n="x" s={24} />Not paid back</button></div>
+                  : <div className="mgrid three">{METHODS.filter((x) => x.id !== "none").map((x) => <button key={x.id} onClick={() => savePayment({ method: x.id, paid: due, note: "" })}><Icon n={x.icon} s={24} />{x.label}</button>)}</div>}
+                {due > 0 && <button className="fixlink" onClick={() => { update({ payment: { method: "cash", paid: due, note: "" } }); go("pay"); }}><Icon n="pen" s={14} w={2.4} />Different amount or not paid</button>}
+              </div>
+            )}
+            {!needsPay(visit) && visit.payment && visit.payment.method !== "none" && m && m.due !== 0 && <div className="paidok"><Icon n="check" s={18} w={3} />{visit.payment.paid < 0 ? `Paid back ${money(-visit.payment.paid)} in cash` : `Paid ${money(visit.payment.paid)} · ${METHODS.find((x) => x.id === visit.payment!.method)?.label}`}<button className="editbtn" onClick={() => go("pay")}><Icon n="pen" s={14} w={2.4} />Change</button></div>}
+            {!needsPay(visit) && visit.payment?.method === "none" && m && m.due !== 0 && <div className="paidok no"><Icon n="alert" s={18} />{due < 0 ? "Not paid back" : "Not paid"}: {visit.payment.note}<button className="editbtn" onClick={() => go("pay")}><Icon n="pen" s={14} w={2.4} />Change</button></div>}
             {!viewing && <div className="okmsg"><Icon n="check" s={28} w={3} /><div><b>Saved on the phone</b><small>{canPrint() ? "Sent to the printer. The receipt is also shown below. " : "Practice mode: the receipt is shown below instead of printing. "}It goes to the office when there's signal.</small></div></div>}
             {visitInvoices(visit).map((inv, i, all) => (
               <div key={inv.key}>
@@ -475,17 +508,13 @@ export default function App() {
           )}
           {screen === "stop" && <button className="cta" onClick={() => {
             setEditDel(false); setEditPaid(false);
-            // amounts may have changed: start the payment again at the full amount, keeping the method
-            const pv = visit.payment;
-            // paying back is always cash
-            update({ payment: pv ? { method: pv.method === "none" ? "none" : due < 0 ? "cash" : pv.method, paid: pv.method === "none" ? 0 : due, note: pv.method === "none" ? pv.note : "" } : null });
             go("sign");
           }}>Next: check & sign<Icon n="right" s={20} w={2.6} /></button>}
-          {screen === "sign" && <button className="cta" disabled={!visit.signature} onClick={() => go("pay")}>{visit.signature ? "Next: payment" : "Sign to continue"}<Icon n="right" s={20} w={2.6} /></button>}
+          {screen === "sign" && <button className="cta" disabled={!visit.signature || !!busy} onClick={() => { setEditPaid(false); void finishStop(); }}>{!visit.signature ? "Sign to continue" : <><Icon n="printer" s={20} />{visit.fixing ? "Print corrected receipt" : isConsign(stop) ? "Print 2 receipts" : "Print receipt"}</>}</button>}
           {screen === "pay" && (() => {
             const p = m.due === 0 ? { method: "none" as const, paid: 0, note: "" } : pay;
             const ok = paymentOk(p, due) && !(editPaid && parseMoney(paidStr) === null);
-            return <button className="cta" disabled={!ok || !!busy} onClick={() => { setEditPaid(false); void finishStop(); }}><Icon n="printer" s={20} />{ok ? (visit.fixing ? "Print corrected receipt" : isConsign(stop) ? "Print 2 receipts" : "Print receipt") : "Write a note to continue"}</button>;
+            return <button className="cta" disabled={!ok || !!busy} onClick={() => void savePayment(p)}><Icon n="check" s={20} />{ok ? "Save payment" : "Write a note to continue"}</button>;
           })()}
           {screen === "printed" && (
             <>
@@ -525,7 +554,7 @@ export default function App() {
         <Modal>
           <Icon n="alert" s={30} />
           <b>Fix this invoice?</b>
-          <span>You can change the amounts and payment. The store employee signs again and a CORRECTED receipt prints with the same invoice number. The office keeps the old and the new one.</span>
+          <span>You can change the amounts. The store employee signs again and a CORRECTED receipt prints with the same invoice number. The office keeps the old and the new one.</span>
           <label className="field"><span>What was wrong? <em>required</em></span>
             <textarea rows={2} autoFocus value={ask.text} placeholder="e.g. Wrong number of roses returned" onChange={(e) => setAsk({ kind: "fix", text: e.target.value })} /></label>
           <button className="cta" disabled={!ask.text.trim()} onClick={() => startFix(ask.text)}>{ask.text.trim() ? "Fix invoice" : "Write what was wrong"}</button>
@@ -574,7 +603,7 @@ function RouteCard({ b, done, old, onClick }: { b: RouteBundle; done: boolean; o
   );
 }
 
-function StopCard({ s, n, next, done, fixing, onClick }: { s: StopPlan; n: number; next?: boolean; done?: boolean; fixing?: boolean; onClick: () => void }) {
+function StopCard({ s, n, next, done, fixing, nopay, onClick }: { s: StopPlan; n: number; next?: boolean; done?: boolean; fixing?: boolean; nopay?: boolean; onClick: () => void }) {
   return (
     <button className={"storecard" + (done ? " fin" : "") + (next ? " next" : "")} onClick={onClick}>
       {next && <span className="nexttag">NEXT STOP</span>}
@@ -585,7 +614,8 @@ function StopCard({ s, n, next, done, fixing, onClick }: { s: StopPlan; n: numbe
         {isSalon(s) && <em className="ctype salon">Nail salon · petals</em>}
         {fixing && <em className="ctype fix">Being fixed</em>}
       </span>
-      {done ? <span className="donechip"><Icon n="printer" s={14} w={2.4} />Reprint</span> : <Icon n="right" s={20} />}
+      {done && nopay ? <span className="donechip nopay"><Icon n="cash" s={14} w={2.4} />Record payment</span>
+        : done ? <span className="donechip"><Icon n="printer" s={14} w={2.4} />Reprint</span> : <Icon n="right" s={20} />}
     </button>
   );
 }

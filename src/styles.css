@@ -192,3 +192,10 @@ details.manual summary{min-height:48px;display:flex;align-items:center;color:var
 .sumtbl.consign .sticker{background:none;border:0;box-shadow:none;color:var(--ink);font-weight:600;font-size:15px;padding:0}
 .sumtbl.consign .sumrow .cost{color:var(--ink);font-weight:600;font-size:15px}
 .duemath div.cgreen{margin:4px -8px;padding:6px 8px;border-radius:8px;font-weight:700;background:#e3f1e8;color:var(--g2)}
+/* After printing: record how the store paid (Woojin: sign, print, then they pay) */
+.paynow{border:2px solid var(--g2);border-radius:14px;padding:14px;margin:0 0 14px;display:grid;gap:10px;background:#f7faf8}
+.paynow>b{font-size:22px;color:var(--g2)}.paynow>small{color:var(--mut);font-size:15px;margin-top:-6px}
+.mgrid.three{grid-template-columns:1fr 1fr 1fr}
+.paidok{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--gt);color:var(--g2);font-weight:800;margin-bottom:12px}
+.paidok .editbtn{margin-left:auto}.paidok.no{background:#fee2e2;color:var(--bad)}
+.donechip.nopay{background:#fdeedd;color:#9a4508}

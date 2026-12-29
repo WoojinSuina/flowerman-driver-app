@@ -190,3 +190,4 @@ details.manual summary{min-height:48px;display:flex;align-items:center;color:var
 .duemath div.cblue{background:#e3eefa;color:#164a85}.duemath div.corange{background:#fdeedd;color:#9a4508}
 /* Consignment check & sign: retail is plain text so only the blue/orange color coding stands out (Woojin). */
 .sumtbl.consign .sticker{background:none;border:0;box-shadow:none;color:var(--ink);font-weight:600;font-size:15px;padding:0}
+.sumtbl.consign .sumrow .cost{color:var(--ink);font-weight:600;font-size:15px}

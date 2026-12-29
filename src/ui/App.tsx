@@ -598,7 +598,7 @@ function SignSummary({ stop, visit, products, m }: { stop: StopPlan; visit: Visi
     const ret = returnable(products, stop);
     const lp = (id: string) => stop.lastDrop?.prices[id] ?? stop.prices[id];
     return (
-      <div className="sumtbl">
+      <div className="sumtbl consign">
         {ret.length > 0 && <>
           <div className="sumcap">Last week's delivery</div>
           <div className="sumrow c4 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span className="hl cblue">Last Week</span><span className="hl corange">Return</span></div>

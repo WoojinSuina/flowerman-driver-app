@@ -545,13 +545,14 @@ function Sticker({ c, small }: { c: number | null | undefined; small?: boolean }
 
 /** Shows how the amount due is worked out, line by line. */
 function DueMath({ m }: { m: ReturnType<typeof stopMath> }) {
-  const rows: [string, string][] =
-    m.kind === "consign" ? [["Last week's delivery", money(m.lastValue)], ["Returned", "− " + money(m.returnedValue)]]
+  // Consignment rows are color coded to match the Last Week (blue) and Return (orange) columns (Woojin asked).
+  const rows: [string, string, string?][] =
+    m.kind === "consign" ? [["Last week's delivery", money(m.lastValue), "cblue"], ["Returned", "− " + money(m.returnedValue), "corange"]]
     : m.kind === "salon" ? [["Petals delivered today", money(m.received)]]
     : [["Delivered today", money(m.received)], ["Returned (credit)", "− " + money(m.credit)]];
   return (
     <div className="duemath" aria-label="How the amount due is calculated">
-      {rows.map(([a, b]) => <div key={a}><span>{a}</span><span>{b}</span></div>)}
+      {rows.map(([a, b, c]) => <div key={a} className={c}><span>{a}</span><span>{b}</span></div>)}
       <div className="duetot"><span>Amount due</span><b className={m.due < 0 ? "neg" : ""}>{money(m.due)}</b></div>
     </div>
   );
@@ -600,8 +601,8 @@ function SignSummary({ stop, visit, products, m }: { stop: StopPlan; visit: Visi
       <div className="sumtbl">
         {ret.length > 0 && <>
           <div className="sumcap">Last week's delivery</div>
-          <div className="sumrow c4 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span>Last Week</span><span className="hl">Return</span></div>
-          {ret.map((p) => <div className="sumrow c4" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={lp(p.id)?.retail} small /></span><Cost c={lp(p.id)?.price ?? 0} /><b className="dim">{stop.lastDrop?.qty[p.id] ?? 0}</b><b className="hl">{visit.returned[p.id] ?? 0}</b></div>)}
+          <div className="sumrow c4 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span className="hl cblue">Last Week</span><span className="hl corange">Return</span></div>
+          {ret.map((p) => <div className="sumrow c4" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={lp(p.id)?.retail} small /></span><Cost c={lp(p.id)?.price ?? 0} /><b className="hl cblue">{stop.lastDrop?.qty[p.id] ?? 0}</b><b className="hl corange">{visit.returned[p.id] ?? 0}</b></div>)}
         </>}
         {/* Woojin: the amount due for last week sits between last week's and this week's delivery */}
         <DueMath m={m} />

@@ -184,3 +184,7 @@ details.manual summary{min-height:48px;display:flex;align-items:center;color:var
 .storecard.old{opacity:.75;background:#f7f7f7}
 .warnbar{display:flex;gap:8px;align-items:flex-start;background:#fff7ed;color:#9a3412;border:1px solid #fdba74;border-radius:12px;padding:10px;font-size:14px;margin:6px 0}
 .sumtbl .duemath{margin:12px}
+.sumhead .hl.cblue{background:#1d5fa8;color:#fff}.sumrow b.hl.cblue{background:#e3eefa;color:#164a85}
+.sumhead .hl.corange{background:#c2570c;color:#fff}.sumrow b.hl.corange{background:#fdeedd;color:#9a4508}
+.duemath div.cblue,.duemath div.corange{margin:4px -8px;padding:6px 8px;border-radius:8px;font-weight:700}
+.duemath div.cblue{background:#e3eefa;color:#164a85}.duemath div.corange{background:#fdeedd;color:#9a4508}

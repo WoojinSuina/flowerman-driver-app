@@ -3,7 +3,7 @@ import { parseMoney } from "./money";
 
 export type Cell = string | number | null;
 export type Sheets = Record<string, Cell[][]>;
-export interface ListProduct { name: string; price: number; retail: number | null }
+export interface ListProduct { name: string; price: number; retail: number | null; noReturns?: boolean }
 export interface ListStore {
   num: number; name: string; addr: string; city: string;
   type: "cash" | "consign"; kind: "gas" | "salon";
@@ -42,7 +42,7 @@ export function readStoreList(sheets: Sheets): { list: StoreList; problems: stri
     if (!name) problems.push(`Products row ${line}: no product name.`);
     else if (list.products.some((p) => nameKey(p.name) === nameKey(name))) problems.push(`Products row ${line}: ${name} is listed twice.`);
     else if (price === null || (str(rawRetail) !== "" && retail === null)) problems.push(`Products row ${line}: ${name} needs prices like 2.79.`);
-    else list.products.push({ name, price, retail });
+    else list.products.push({ name, price, retail, ...(nameKey(str(pt!.get(r, "No returns"))) === "yes" ? { noReturns: true } : {}) });
   }
 
   const st = table("Stores", ["Store #", "Name", "Type", "Route", "Stop", ...list.products.map((p) => p.name)]);

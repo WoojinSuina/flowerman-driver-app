@@ -19,6 +19,11 @@ describe("store list", () => {
     expect(list.stores[2]).toMatchObject({ kind: "salon", qty: {} });
     expect(checkList(list)).toBeNull();
   });
+  it("reads the optional No returns column", () => {
+    const { list } = readStoreList({ Products: [["Product", "Cost", "Retail", "No returns"], ["ROSE", 2.79, 3.99, null], ["ROSE PETALS", 3.5, 7.99, "Yes"]], Stores: [["Store #", "Name", "Type", "Route", "Stop", "ROSE", "ROSE PETALS"], [1, "SPA", "Nail salon", "Rt.1", 1, null, 20]] });
+    expect(list.products.map((p) => !!p.noReturns)).toEqual([false, true]);
+    expect(list.stores[0].qty).toEqual({ "ROSE PETALS": 20 });
+  });
   it("reports anything unclear instead of guessing", () => {
     const { problems } = read([1, "A", "", "Rt.1", 1, null, 6, 0], [1, "B", "Cash", "Rt.1", 2, null, 1, 1], [2, "C", "Cash", "Rt.1", 1, null, 1.5, 1], [4, "D", "Cash", "Rt.1", 4, 77, 1, 1]);
     expect(problems.join("\n")).toMatch(/Type must be[^]*used twice[^]*already has a stop 1[^]*ROSE must be a whole number[^]*#77/);

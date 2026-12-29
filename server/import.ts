@@ -41,7 +41,7 @@ export async function importList(db: D1Database, l: StoreList, removeOthers: boo
   const routeId = giveIds(l.stores.map((s) => s.route), oldRoutes);
   const oldStores = new Map((await rows("SELECT num, name FROM stores")).map((s) => [s.num as number, s.name as string]));
 
-  const products = l.products.map((p, i) => ({ id: productId(p.name), name: p.name.trim(), price: p.price, retail: p.retail, sort: i + 1 }));
+  const products = l.products.map((p, i) => ({ id: productId(p.name), name: p.name.trim(), price: p.price, retail: p.retail, sort: i + 1, nr: p.noReturns ? 1 : 0 }));
   const stores = l.stores.map((s) => ({ num: s.num, name: s.name.trim().toUpperCase(), addr: s.addr, city: s.city, type: s.type, kind: s.kind, same: s.sameAs }));
   const routes = [...new Map(l.stores.map((s) => [routeId(s.route), s.route.trim()]))].map(([id, name]) => ({ id, name }));
   const stops = l.stores.map((s) => ({ r: routeId(s.route), n: s.num, p: s.stop }));
@@ -55,7 +55,7 @@ export async function importList(db: D1Database, l: StoreList, removeOthers: boo
   const nums = stores.map((s) => s.num), rids = routes.map((r) => r.id);
   const listed = "(SELECT value FROM json_each(?))";
   await db.batch([
-    each(`INSERT INTO products (id,name,sort) SELECT ${f("id", "name", "sort")} FROM json_each(?) WHERE true ON CONFLICT(id) DO UPDATE SET name=excluded.name, sort=excluded.sort, active=1`, products),
+    each(`INSERT INTO products (id,name,sort,no_returns) SELECT ${f("id", "name", "sort", "nr")} FROM json_each(?) WHERE true ON CONFLICT(id) DO UPDATE SET name=excluded.name, sort=excluded.sort, no_returns=excluded.no_returns, active=1`, products),
     each(`INSERT INTO usual_prices (product_id,season,price,retail) SELECT value->>'$.id', se, ${f("price", "retail")} FROM json_each(?), ${seasons} WHERE true
       ON CONFLICT(product_id,season) DO UPDATE SET price=excluded.price, retail=excluded.retail`, products),
     each(`INSERT INTO stores (num,name,addr,city,type,kind,same_as) SELECT ${f("num", "name", "addr", "city", "type", "kind", "same")} FROM json_each(?) WHERE true

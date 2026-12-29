@@ -100,7 +100,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   rule("=");
 
   const delivered = (title: string) => {
-    push(T(title, { bold: true }), T(cols(["Product", "Retail", "Price", "Qty", "Amount"], C5R), { bold: true }));
+    push(T(`[ ${title} ]`, { bold: true }), T(cols(["Product", "Retail", "Price", "Qty", "Amount"], C5R), { bold: true }));
     inv.lines.filter((l) => l.delivered > 0).forEach((l) => {
       push(T(cols([l.name, l.retail ? money(l.retail) : "", money(l.price), String(l.delivered), money(l.delivered * l.price)], C5R), { boldTo: C5R[0] }));
     });
@@ -127,7 +127,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
     if (p) {
       const paid = paidAmount(p);
       rule();
-      push(T("PAYMENT", { bold: true }));
+      push(T("[ PAYMENT ]", { bold: true }));
       if (due < 0) {
         if (p.method === "none") push(T(lr("Not paid back. Store credit:", money(-due)), { bold: true }));
         else {
@@ -148,7 +148,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
     total("Total received:", inv.totals.received);
     if (inv.kind === "cash") {
       rule();
-      push(T("RETURNS / CREDIT", { bold: true }));
+      push(T("[ RETURNS / CREDIT ]", { bold: true }));
       const rets = inv.lines.filter((l) => l.returned > 0);
       if (!rets.length) push(T("No returns"));
       else {
@@ -163,7 +163,7 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
   }
 
   if (inv.kind === "consign-settle") {
-    push(T("LAST WEEK'S DELIVERY - RETURNED", { bold: true }), T(cols(["Product", "Retail", "Cost", "Qty", "Ret", "Credit"], C6), { bold: true }));
+    push(T("[ LAST WEEK'S DELIVERY - RETURNED ]", { bold: true }), T(cols(["Product", "Retail", "Cost", "Qty", "Ret", "Credit"], C6), { bold: true }));
     inv.lines.forEach((l) => {
       push(T(cols([l.name, l.retail ? money(l.retail) : "", money(l.price), String(l.lastDelivered ?? 0), String(l.returned), money(l.returned * l.price)], C6), { boldTo: C6[0] }));
     });

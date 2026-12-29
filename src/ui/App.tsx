@@ -429,7 +429,7 @@ export default function App() {
 
         {screen === "printed" && stop && visit && (
           <>
-            {!viewing && <div className="okmsg"><Icon n="check" s={28} w={3} /><div><b>Saved on the phone</b><small>{canPrint() ? "Sent to the printer. " : "Practice mode: the receipt is shown below instead of printing. "}It goes to the office when there's signal.</small></div></div>}
+            {!viewing && <div className="okmsg"><Icon n="check" s={28} w={3} /><div><b>Saved on the phone</b><small>{canPrint() ? "Sent to the printer. The receipt is also shown below. " : "Practice mode: the receipt is shown below instead of printing. "}It goes to the office when there's signal.</small></div></div>}
             {visitInvoices(visit).map((inv, i, all) => (
               <div key={inv.key}>
                 {all.length > 1 && <div className="rlabel"><b>{i + 1}</b>{inv.kind === "consign-settle" ? "Last week's invoice, settled · store pays" : "Today's delivery invoice · store keeps it"}</div>}

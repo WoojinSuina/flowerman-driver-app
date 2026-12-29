@@ -94,7 +94,9 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
     push(T(lr("Delivered: " + usDate(inv.deliveryDate), "Settled: " + usDate(inv.visitDate))));
     push(T(lr("Invoice #: " + inv.no, "")));
   } else push(T(lr("Date: " + usDate(inv.deliveryDate), "Invoice #: " + inv.no)));
-  push(T(`Store #${inv.store.num}  ${inv.store.name}`, { bold: true }));
+  // Real store names often include the address, so long ones continue on the next line.
+  const label = `Store #${inv.store.num}  `;
+  wrap(inv.store.name, WIDTH - label.length).forEach((l, i) => push(T((i ? " ".repeat(label.length) : label) + l, { bold: true })));
   const where = [inv.store.addr, inv.store.city].filter(Boolean).join(", ");
   if (where) wrap(where).forEach((l) => push(T(l)));
   rule("=");

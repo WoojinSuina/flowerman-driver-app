@@ -79,3 +79,8 @@ input.num{width:110px}
 .chip{display:inline-flex;align-items:center;gap:4px;background:var(--gt);color:var(--g2);border-radius:999px;padding:3px 4px 3px 10px;font-weight:600;font-size:13px}
 .chip button{width:26px;height:26px;border-radius:50%}
 .chip button:hover{background:#fff}
+
+.filepick { display: inline-block; cursor: pointer; }
+.filepick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.filepick:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.loadlist .chk { display: flex; margin-top: 8px; }

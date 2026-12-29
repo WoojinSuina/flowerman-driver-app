@@ -549,7 +549,7 @@ function DueMath({ m }: { m: ReturnType<typeof stopMath> }) {
   const rows: [string, string, string?][] =
     m.kind === "consign" ? [["Last week's delivery", money(m.lastValue), "cblue"], ["Returned", "− " + money(m.returnedValue), "corange"]]
     : m.kind === "salon" ? [["Petals delivered today", money(m.received)]]
-    : [["Delivered today", money(m.received)], ["Returned (credit)", "− " + money(m.credit)]];
+    : [["Delivered today", money(m.received), "cblue"], ["Returned (credit)", "− " + money(m.credit), "corange"]];
   return (
     <div className="duemath" aria-label="How the amount due is calculated">
       {rows.map(([a, b, c]) => <div key={a} className={c}><span>{a}</span><span>{b}</span></div>)}
@@ -615,10 +615,12 @@ function SignSummary({ stop, visit, products, m }: { stop: StopPlan; visit: Visi
   const rows = carried(products, stop).filter((p) => (visit.delivered[p.id] ?? 0) > 0 || (visit.returned[p.id] ?? 0) > 0);
   const ret = hasReturns(stop);
   const cls = "sumrow " + (ret ? "c4" : "c3");
+  // Cash stores: same color coding as consignment (Delivered blue, Return orange), plain retail, bold cost (Woojin).
+  const cash = !isSalon(stop), cb = cash ? " cblue" : "", co = cash ? " corange" : "";
   return (
-    <div className="sumtbl">
-      <div className={cls + " sumhead"}><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>{isSalon(stop) ? "" : "Retail"}</span><span>Cost</span>{ret && <span className="hl">Return</span>}<span className="hl">Delivered</span></div>
-      {rows.map((p) => <div className={cls} key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} />{ret && <b className="hl">{!p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b>}<b className="hl">{visit.delivered[p.id] ?? 0}</b></div>)}
+    <div className={"sumtbl" + (cash ? " consign" : "")}>
+      <div className={cls + " sumhead"}><span>{isSalon(stop) ? "Product" : "Flower"}</span><span>{isSalon(stop) ? "" : "Retail"}</span><span>Cost</span>{ret && <span className={"hl" + co}>Return</span>}<span className={"hl" + cb}>Delivered</span></div>
+      {rows.map((p) => <div className={cls} key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} />{ret && <b className={"hl" + co}>{!p.noReturns ? visit.returned[p.id] ?? 0 : ""}</b>}<b className={"hl" + cb}>{visit.delivered[p.id] ?? 0}</b></div>)}
     </div>
   );
 }

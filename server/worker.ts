@@ -12,6 +12,7 @@
  * Everything else is the office website (static files).
  */
 import type { D1Database } from "@cloudflare/workers-types";
+import { checkList, importList } from "./import";
 import type { Invoice, MoneyCount, Product, RouteBundle, Season, StopPlan, StorePrice } from "../src/domain/types";
 
 export interface Env {
@@ -93,6 +94,10 @@ export async function runsOn(db: D1Database, route: Row, date: string) {
 }
 
 /* ---------- route bundle ---------- */
+/** Every number of one real store: a store visited on two routes has two numbers. */
+const SAME = "(SELECT o.num FROM stores s JOIN stores o ON COALESCE(o.same_as,o.num)=COALESCE(s.same_as,s.num) WHERE s.num=?)";
+/** Rt.2 before Rt.10. */
+const byName = (a: Row, b: Row) => String(a.name).localeCompare(String(b.name), "en", { numeric: true });
 export async function buildBundle(db: D1Database, routeId: string, date: string): Promise<RouteBundle> {
   const route = await one(db, "SELECT * FROM routes WHERE id=?", routeId);
   if (!route) throw new Bad("No such route", 404);
@@ -115,14 +120,14 @@ export async function buildBundle(db: D1Database, routeId: string, date: string)
     const plan: StopPlan = { store: { num: s.num, name: s.name, addr: s.addr, city: s.city, type: s.type, kind: s.kind }, prices: pr, preset };
     if (s.type === "consign") {
       // Flowers left at the store last time: the newest app delivery invoice, else the paper one entered in the office.
-      const drop = await one(db, "SELECT body FROM invoices WHERE store_num=? AND kind='consign-drop' AND delivery_date<? ORDER BY delivery_date DESC, no DESC LIMIT 1", s.num, date);
+      const drop = await one(db, `SELECT body FROM invoices WHERE store_num IN ${SAME} AND kind='consign-drop' AND delivery_date<? ORDER BY delivery_date DESC, no DESC LIMIT 1`, s.num, date);
       if (drop) {
         const inv = JSON.parse(drop.body) as Invoice;
         const qty: Record<string, number> = {}, lp: Record<string, StorePrice> = {};
         for (const l of inv.lines) { qty[l.productId] = l.delivered; lp[l.productId] = { price: l.price, retail: l.retail }; }
         plan.lastDrop = { invoiceNo: inv.no, date: inv.deliveryDate, qty, prices: lp };
       } else {
-        const st = await one(db, "SELECT * FROM consign_start WHERE store_num=?", s.num);
+        const st = await one(db, `SELECT * FROM consign_start WHERE store_num IN ${SAME} ORDER BY date DESC LIMIT 1`, s.num);
         if (st) plan.lastDrop = { invoiceNo: st.invoice_no, date: st.date, qty: JSON.parse(st.qty), prices: pr };
       }
     }
@@ -223,7 +228,7 @@ async function officeAll(db: D1Database, env: Env) {
     nextBlock: Number(await getSetting(db, "next_block", String(FIRST_APP_INVOICE))),
     phoneKey: env.PHONE_KEY,
     products, usual, stores, prices, presets, devices,
-    routes: routes.map((r) => ({
+    routes: routes.sort(byName).map((r) => ({
       ...r,
       days: String(r.days ?? "").split(",").filter(Boolean).map(Number),
       extraDates: extra.filter((e) => e.route_id === r.id).map((e) => e.date),
@@ -351,6 +356,11 @@ async function officeWrite(db: D1Database, what: string, b: any) {
       await run(db, "UPDATE devices SET route_id=? WHERE device_id=?", b.routeId || null, b.deviceId);
       return;
     }
+    case "import": {
+      const bad = checkList(b.list);
+      if (bad) throw new Bad(bad);
+      return importList(db, b.list, b.removeOthers === true);
+    }
     case "sample": {
       const n = (await one(db, "SELECT COUNT(*) c FROM stores"))?.c ?? 0;
       if (n > 0) throw new Bad("There are stores already, so the sample was not loaded.");
@@ -380,7 +390,7 @@ export default {
           let rs = await all(db, "SELECT r.id, r.name, r.days, COUNT(s.store_num) stops FROM routes r LEFT JOIN route_stops s ON s.route_id=r.id GROUP BY r.id ORDER BY r.name");
           // Only the routes delivered on the phone's date, so nobody opens another day's delivery by mistake.
           if (isDate(date)) { const keep: Row[] = []; for (const r of rs) if (await runsOn(db, r, date)) keep.push(r); rs = keep; }
-          rs = rs.map(({ days: _d, ...r }) => r);
+          rs = rs.sort(byName).map(({ days: _d, ...r }) => r);
           // A phone the office tied to one route only sees that route.
           const dev = url.searchParams.get("device");
           const mine = dev ? (await one(db, "SELECT route_id FROM devices WHERE device_id=?", dev))?.route_id : null;

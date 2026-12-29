@@ -8,11 +8,13 @@ import { money, parseMoney, todayISO, usDate } from "../domain/money";
 import { countedCash, freshVisit, makeInvoices } from "../domain/invoice";
 import { receiptLines } from "../print/receipt";
 import { ReceiptView } from "../ui/bits";
+import { nameKey, readStoreList, type StoreList } from "../domain/storeList";
+import { readXlsx } from "./xlsx";
 
 /* ---------- data from the server ---------- */
 type Product = { id: string; name: string; no_returns: number; cost_to_make: number | null; sort: number; active: number };
 type Usual = { product_id: string; season: Season; price: number; retail: number | null };
-type Store = { num: number; name: string; addr: string; city: string; type: "cash" | "consign"; kind: "gas" | "salon"; active: number };
+type Store = { num: number; name: string; addr: string; city: string; type: "cash" | "consign"; kind: "gas" | "salon"; active: number; same_as: number | null };
 type Price = { store_num: number; product_id: string; season: Season; price: number; retail: number | null };
 type Preset = { store_num: number; product_id: string; season: Season; qty: number };
 type Route = { id: string; name: string; stops: number[]; days: number[]; extraDates: string[] };
@@ -286,6 +288,7 @@ function Stores({ d, save }: { d: All; save: Save }) {
   const list = d.stores.filter((s) => showOld || s.active);
   return (
     <>
+      <LoadList d={d} save={save} />
       <section className="card">
         <h2>Add a store</h2>
         <div className="formgrid">
@@ -319,7 +322,7 @@ function Stores({ d, save }: { d: All; save: Save }) {
               const upd = (patch: Partial<Store>) => save("store", { ...s, ...patch, active: (patch.active ?? s.active) ? true : false });
               return (
                 <tr key={s.num} className={s.active ? "" : "gone"}>
-                  <td>{s.num}</td>
+                  <td>{s.num}{s.same_as && <small className="muted nowrap"><br />same as #{s.same_as}</small>}</td>
                   <td><AutoInput label="Name" value={s.name} onSave={async (v) => { await upd({ name: v }); }} /></td>
                   <td><AutoInput label="Address" value={s.addr} onSave={async (v) => { await upd({ addr: v }); }} /></td>
                   <td><AutoInput label="City" value={s.city} width={110} onSave={async (v) => { await upd({ city: v }); }} /></td>
@@ -337,6 +340,62 @@ function Stores({ d, save }: { d: All; save: Save }) {
       </section>
       {paper && <PaperStart d={d} s={paper} save={save} onClose={() => setPaper(null)} />}
     </>
+  );
+}
+
+/** Loads the store list spreadsheet: shows what will change first, then saves all of it at once. */
+function LoadList({ d, save }: { d: All; save: Save }) {
+  const [file, setFile] = useState("");
+  const [list, setList] = useState<StoreList | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const [others, setOthers] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    setFile(f.name); setDone(""); setList(null); setOthers(false);
+    try { const r = readStoreList(await readXlsx(await f.arrayBuffer())); setProblems(r.problems); setList(r.problems.length ? null : r.list); }
+    catch (e) { setProblems([(e as Error).message]); }
+  };
+  const routes = list ? [...new Set(list.stores.map((s) => s.route))] : [];
+  const nums = new Set(list?.stores.map((s) => s.num));
+  const extra = list ? d.stores.filter((s) => s.active && !nums.has(s.num)) : [];
+  const extraRoutes = list ? d.routes.filter((r) => !routes.some((n) => nameKey(n) === nameKey(r.name))) : [];
+  const extraProducts = list ? d.products.filter((p) => p.active && !list.products.some((x) => nameKey(x.name) === nameKey(p.name))) : [];
+  const renamed = list ? list.stores.flatMap((s) => { const o = d.stores.find((x) => x.num === s.num); return o && nameKey(o.name) !== nameKey(s.name) ? [`#${s.num} ${o.name} becomes ${s.name.toUpperCase()}`] : []; }) : [];
+  const count = (t: string) => list!.stores.filter((s) => typeLabel(s) === t).length;
+  const names = (a: string[]) => a.slice(0, 8).join(", ") + (a.length > 8 ? ` and ${a.length - 8} more` : "");
+  return (
+    <section className="card">
+      <h2>Load a store list</h2>
+      <p className="muted">Pick the store list spreadsheet. You'll see what's in it before anything is saved.</p>
+      <label className="btn ghost filepick">Choose file<input type="file" accept=".xlsx" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} /></label> {file && <span className="muted">{file}</span>}
+      {problems.length > 0 && <div className="bad"><b>Nothing was loaded. Fix these in the file, then choose it again:</b><ul>{problems.slice(0, 20).map((p) => <li key={p}>{p}</li>)}</ul>{problems.length > 20 && `and ${problems.length - 20} more`}</div>}
+      {list && (
+        <div className="loadlist">
+          <p><b>{list.stores.length} stores</b> on {routes.length} routes: {count("Cash")} cash, {count("Consignment")} consignment, {count("Nail salon")} nail salons.</p>
+          <p><b>{list.products.length} products:</b> {list.products.map((p) => `${p.name} ${money(p.price)}${p.retail === null ? "" : ` (sticker ${money(p.retail)})`}`).join(", ")}</p>
+          <p className="muted">These prices and regular-week amounts replace what the office has for these stores.</p>
+          {renamed.length > 0 && <p className="note">Different name in the office now: {names(renamed)}</p>}
+          {extra.length + extraRoutes.length + extraProducts.length > 0 && (
+            <div className="note">Already in the office but not in this file: {[
+              extra.length && `stores ${names(extra.map((s) => `#${s.num} ${s.name}`))}`,
+              extraRoutes.length && `routes ${names(extraRoutes.map((r) => r.name))}`,
+              extraProducts.length && `products ${names(extraProducts.map((p) => p.name))}`,
+            ].filter(Boolean).join("; ")}.
+              <label className="chk"><input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} />Remove these (tick this if they're practice data)</label>
+            </div>
+          )}
+          <button className="btn" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try { const r = (await save("import", { list, removeOthers: others })) as { stores: number; routes: number }; setDone(`Loaded ${r.stores} stores on ${r.routes} routes.`); setList(null); }
+            catch (e) { setProblems([(e as Error).message]); }
+            finally { setBusy(false); }
+          }}>{busy ? "Loading…" : `Load ${list.stores.length} stores`}</button>
+        </div>
+      )}
+      {done && <p className="ok">{done}</p>}
+    </section>
   );
 }
 

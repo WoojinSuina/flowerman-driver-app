@@ -441,7 +441,7 @@ function Products({ d, save }: { d: All; save: Save }) {
         <h2>Product list</h2>
         <p className="muted">Usual prices are what new stores start with, for the <b>{SEASON_NAME[season]}</b> set. "Cost to make" is your own cost; it never shows on invoices.</p>
         <table className="tbl">
-          <thead><tr><th>Product</th><th>Usual price</th><th>Retail sticker</th><th>Cost to make</th><th>No returns</th><th /></tr></thead>
+          <thead><tr><th>Product</th><th>Retail sticker</th><th>Usual price</th><th>Cost to make</th><th>No returns</th><th /></tr></thead>
           <tbody>
             {d.products.map((p) => {
               const u = usual(p.id);
@@ -450,8 +450,8 @@ function Products({ d, save }: { d: All; save: Save }) {
               return (
                 <tr key={p.id} className={p.active ? "" : "gone"}>
                   <td><AutoInput label="Product name" value={p.name} onSave={async (v) => { await upd({ name: v }); }} /></td>
-                  <td><AutoInput kind="money" label="Usual price" width={70} value={centsStr(u?.price)} onSave={async (v) => { await setUsual(toCents(v), u?.retail ?? null); }} /></td>
                   <td><AutoInput kind="money" label="Retail" width={70} value={centsStr(u?.retail)} placeholder="none" onSave={async (v) => { await setUsual(u?.price ?? 0, toCents(v)); }} /></td>
+                  <td><AutoInput kind="money" label="Usual price" width={70} value={centsStr(u?.price)} onSave={async (v) => { await setUsual(toCents(v), u?.retail ?? null); }} /></td>
                   <td><AutoInput kind="money" label="Cost to make" width={70} value={centsStr(p.cost_to_make)} placeholder="not known" onSave={async (v) => { await upd({ costToMake: toCents(v) }); }} /></td>
                   <td><input type="checkbox" checked={!!p.no_returns} onChange={(e) => void upd({ noReturns: e.target.checked })} aria-label="No returns" /></td>
                   <td>{p.active ? <button className="link bad small" onClick={() => void upd({ active: false })}>Stop selling</button> : <button className="link small" onClick={() => void upd({ active: true })}>Sell again</button>}</td>
@@ -472,8 +472,8 @@ function Products({ d, save }: { d: All; save: Save }) {
           } catch (x) { setBad((x as Error).message); }
         }}>
           <input placeholder="New product" value={np.name} onChange={(e) => setNp({ ...np, name: e.target.value })} />
-          <input placeholder="Usual price" className="num" value={np.price} onChange={(e) => setNp({ ...np, price: e.target.value })} />
           <input placeholder="Retail (optional)" className="num" value={np.retail} onChange={(e) => setNp({ ...np, retail: e.target.value })} />
+          <input placeholder="Usual price" className="num" value={np.price} onChange={(e) => setNp({ ...np, price: e.target.value })} />
           <label className="chk"><input type="checkbox" checked={np.noReturns} onChange={(e) => setNp({ ...np, noReturns: e.target.checked })} />No returns</label>
           <button className="btn small">Add product</button>
         </form>

@@ -210,3 +210,5 @@ details.manual summary{min-height:48px;display:flex;align-items:center;color:var
 /* Finished stops in a different color (Woojin) */
 .storecard.fin{opacity:1;background:#e3f1e8;border-color:#9fcdb0}
 .storecard.fin .snum{background:var(--g2);color:#fff}.storecard.fin .snum small{color:#d7eadd}
+.sbadge{display:grid;place-items:center;line-height:1;min-width:56px}.sbadge small{font-size:10px;font-weight:700;opacity:.85}
+.sbadge small{color:#d7eadd;opacity:1}

@@ -326,9 +326,9 @@ export default function App() {
         {screen === "stops" && bundle && (
           <>
             <div className="routehead"><b>{bundle.route}</b><small>{usDate(bundle.date)} · {order.length} stops · {order.length - todo.length} done</small></div>
-            {bundle.sample && <div className="samplebar">{bundle.practiceNote ?? "Practice route with sample stores. Store #10 is a real example; the rest are made up."}</div>}
+            {bundle.sample && <div className="samplebar">{bundle.practiceNote ?? "Practice route with sample stores. TEXACO (Store 10) is a real example; the rest are made up."}</div>}
             {routeFinished && <div className="alldone"><Icon n="check" s={20} w={3} />All stops on this route are finished.</div>}
-            {routeFinished && order.some((n) => needsPay(visits[n])) && <div className="warnbar"><Icon n="alert" s={18} /><span>Record the payment at {order.filter((n) => needsPay(visits[n])).map((n) => "#" + n).join(", ")} before counting the money.</span></div>}
+            {routeFinished && order.some((n) => needsPay(visits[n])) && <div className="warnbar"><Icon n="alert" s={18} /><span>Record the payment at stop {order.filter((n) => needsPay(visits[n])).map((n) => order.indexOf(n) + 1).join(", ")} before counting the money.</span></div>}
             {routeFinished && !order.some((n) => needsPay(visits[n])) && <button className={count ? "btn ghost" : "cta"} onClick={() => go("count")}><Icon n="cash" s={20} />{count ? "Count the money again" : "Count the money"}</button>}
             {todo.map((n, j) => {
               const s = bundle.stops.find((x) => x.store.num === n)!;
@@ -345,8 +345,8 @@ export default function App() {
         {screen === "stop" && stop && visit && (
           <>
             <div className="storeinfo">
-              <div className="sbadge">#{stop.store.num}</div>
-              <div><b>{stop.store.name}</b><small><Icon n="pin" s={13} /> {stop.store.addr}{stop.store.city ? ", " + stop.store.city : ""}</small></div>
+              <div className="sbadge"><small>Stop</small>{order.indexOf(stop.store.num) + 1}</div>
+              <div><b>{stop.store.name}</b><small>Store {stop.store.num}{stop.store.addr ? <> · <Icon n="pin" s={13} /> {stop.store.addr}{stop.store.city ? ", " + stop.store.city : ""}</> : null}</small></div>
             </div>
             {visit.fixing && <div className="fixbar"><b>Fixing a printed invoice</b><span>Change what was wrong, have the store sign again, then print. The new receipt says CORRECTED and keeps the same invoice number.</span></div>}
             <div className={"typebar " + (isSalon(stop) ? "salon" : stop.store.type)}>
@@ -405,8 +405,8 @@ export default function App() {
         {screen === "pay" && stop && visit && m && (
           <>
             {due < 0
-              ? <div className="duebox payback"><small>Pay the store back · Store #{stop.store.num}</small><b>{money(-due)}</b><em>Returns are more than today's delivery. Give the store this amount in cash.</em></div>
-              : <div className="duebox"><small>Amount due · Store #{stop.store.num}</small><b>{money(due)}</b></div>}
+              ? <div className="duebox payback"><small>Pay the store back · Store {stop.store.num}</small><b>{money(-due)}</b><em>Returns are more than today's delivery. Give the store this amount in cash.</em></div>
+              : <div className="duebox"><small>Amount due · Store {stop.store.num}</small><b>{money(due)}</b></div>}
             <DueMath m={m} />
             {due < 0 && (
               <>
@@ -552,9 +552,9 @@ export default function App() {
           <Modal>
             <Icon n="alert" s={30} />
             <b>This isn't the next stop</b>
-            <span>You tapped #{a.num} {a.name}. The next stop is #{n.num} {n.name}.</span>
-            <button className="cta" onClick={() => { setAsk(null); openStop(n.num); }}>Go to #{n.num} {n.name}</button>
-            <button className="btn ghost" onClick={() => { setAsk(null); openStop(a.num); }}>Open #{a.num} anyway</button>
+            <span>You tapped stop {order.indexOf(a.num) + 1}, {a.name}. The next stop is stop {order.indexOf(n.num) + 1}, {n.name}.</span>
+            <button className="cta" onClick={() => { setAsk(null); openStop(n.num); }}>Go to stop {order.indexOf(n.num) + 1}</button>
+            <button className="btn ghost" onClick={() => { setAsk(null); openStop(a.num); }}>Open stop {order.indexOf(a.num) + 1} anyway</button>
             <button className="asknot" onClick={() => setAsk(null)}>Cancel</button>
           </Modal>
         );
@@ -627,7 +627,7 @@ function StopCard({ s, n, next, done, fixing, nopay, onClick }: { s: StopPlan; n
       {next && <span className="nexttag">NEXT STOP</span>}
       <span className="snum"><small>Stop</small>{n + 1}</span>
       <span className="sinfo">
-        <b>#{s.store.num} {s.store.name}</b><small>{s.store.addr}</small>
+        <b>{s.store.name}</b><small>Store {s.store.num}{s.store.addr ? " · " + s.store.addr : ""}</small>
         {isConsign(s) && <em className="ctype">Consignment</em>}
         {isSalon(s) && <em className="ctype salon">Nail salon · petals</em>}
         {fixing && <em className="ctype fix">Being fixed</em>}

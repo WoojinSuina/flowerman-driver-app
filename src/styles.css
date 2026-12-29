@@ -184,3 +184,6 @@ details.manual summary{min-height:48px;display:flex;align-items:center;color:var
 .storecard.old{opacity:.75;background:#f7f7f7}
 .warnbar{display:flex;gap:8px;align-items:flex-start;background:#fff7ed;color:#9a3412;border:1px solid #fdba74;border-radius:12px;padding:10px;font-size:14px;margin:6px 0}
 .sumtbl .duemath{margin:12px}
+.sumrow .rowmath{grid-column:1/-1;padding:0 0 8px;margin-top:-4px;font-size:14px;color:var(--mut);text-align:left;font-variant-numeric:tabular-nums}
+.sumrow .rowmath b{font-size:14px;color:var(--g2);font-weight:800}
+.sumtotal{display:flex;justify-content:space-between;align-items:center;padding:10px;font-weight:700;background:#f7faf8}.sumtotal b{font-size:18px;color:var(--g2)}

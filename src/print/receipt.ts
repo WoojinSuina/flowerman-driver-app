@@ -121,7 +121,8 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
       push(T(lr("Returned", "- " + money(back))));
       push(T(lr("", "-----------")));
     }
-    push(T(lr("AMOUNT DUE", money(due)), { bold: true }));
+    // Printed double size so the amount due stands out (Woojin).
+    push(T(lr("AMOUNT DUE", money(due), WIDTH / 2), { bold: true, big: true }));
     if (due < 0) wrap("Returns are more than today's delivery, so we pay the store back.").forEach((l) => push(T(l)));
     const p = inv.payment;
     if (p) {

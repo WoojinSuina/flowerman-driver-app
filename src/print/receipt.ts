@@ -61,7 +61,7 @@ export const cols = (vals: string[], widths: number[]) =>
   vals.map((v, i) => (i === 0 ? fit(ascii(v), widths[i]).padEnd(widths[i]) : fit(ascii(v), widths[i]).padStart(widths[i]))).join("");
 
 const T = (text: string, o: Partial<Extract<RLine, { t: "text" }>> = {}): RLine => ({ t: "text", text: ascii(text), ...o });
-const METHOD: Record<string, string> = { cash: "Cash", check: "Check", mo: "Money Order", none: "Not paid" };
+const METHOD: Record<string, string> = { paid: "", cash: "Cash", check: "Check", mo: "Money Order", none: "Not paid" };
 
 const C5R = [16, 8, 8, 5, 11]; // product, retail, price, qty, amount
 const C6 = [15, 7, 7, 5, 5, 9]; // product, retail, cost, qty (last week), returned, credit (returned x cost)
@@ -125,18 +125,20 @@ export function receiptLines(inv: Invoice, _o: ReceiptOpts = {}): RLine[] {
     push(T(lr("AMOUNT DUE", money(due), WIDTH / 2), { bold: true, big: true }));
     if (due < 0) wrap("Returns are more than today's delivery, so we pay the store back.").forEach((l) => push(T(l)));
     const p = inv.payment;
-    if (p) {
+    // The receipt prints before the store pays, so "paid in full" isn't printed. Only an exception
+    // (different amount, not paid) shows, on a reprint after the driver recorded it.
+    if (p && !(p.method === "paid" && p.paid === due && !p.note.trim())) {
       const paid = paidAmount(p);
       rule();
       push(T("[ PAYMENT ]", { bold: true }));
       if (due < 0) {
         if (p.method === "none") push(T(lr("Not paid back. Store credit:", money(-due)), { bold: true }));
         else {
-          push(T(lr("Paid back to store (cash):", money(-paid))));
+          push(T(lr("Paid back to store:", money(-paid))));
           push(T(lr("Remaining balance:", money(due - paid)), { bold: true }));
         }
       } else {
-        push(T(lr("Payment method:", METHOD[p.method])));
+        if (p.method !== "paid") push(T(lr("Payment method:", METHOD[p.method])));
         push(T(lr("Amount paid:", money(paid))));
         push(T(lr("Remaining balance:", money(Math.max(0, due - paid))), { bold: true }));
       }

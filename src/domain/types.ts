@@ -4,7 +4,8 @@ export type Cents = number;
 export type Season = "regular" | "val" | "mom";
 export type StoreType = "cash" | "consign";
 export type StoreKind = "gas" | "salon";
-export type PayMethod = "cash" | "check" | "mo" | "none";
+/** "paid": paid in full, type not recorded (Woojin: drivers only add up cash, checks and money orders at the end of the route). */
+export type PayMethod = "paid" | "cash" | "check" | "mo" | "none";
 
 export interface Product {
   id: string;
@@ -143,11 +144,17 @@ export interface CashCount {
   coins: Cents;
   checks: number;
   moneyOrders: number;
+  /** Added up at the end of the route (Woojin): total of all checks and of all money orders. */
+  checkTotal?: Cents;
+  moTotal?: Cents;
+  /** Each check / money order amount, entered one by one (Woojin: there can be several). */
+  checkAmounts?: Cents[];
+  moAmounts?: Cents[];
 }
 
 export interface MoneyCountVersion {
   count: CashCount;
-  expected: { cash: Cents; checks: number; checkTotal: Cents; moneyOrders: number; moTotal: Cents };
+  expected: { cash: Cents; checks: number; checkTotal: Cents; moneyOrders: number; moTotal: Cents; total?: Cents };
   note: string;
   recountReason?: string;
   savedAt: string;

@@ -115,8 +115,13 @@ describe("money count", () => {
     expect(countedCash({ "100": 1, "20": 2, "1": 3 }, 56)).toBe(14356);
     const mk = (method: any, paid: number) => ({ payment: { method, paid, note: "" } }) as any;
     expect(expectedMoney([mk("cash", 4756), mk("cash", 1000), mk("check", 2000), mk("mo", 500), mk("none", 0)])).toEqual({
-      cash: 5756, checks: 1, checkTotal: 2000, moneyOrders: 1, moTotal: 500,
+      cash: 5756, checks: 1, checkTotal: 2000, moneyOrders: 1, moTotal: 500, total: 8256,
     });
+  });
+  it("counts stores paid in full with no type recorded in the grand total", () => {
+    const mk = (method: any, paid: number) => ({ payment: { method, paid, note: "" } }) as any;
+    // Woojin: drivers only add up cash, checks and money orders at the end of the route.
+    expect(expectedMoney([mk("paid", 4756), mk("paid", 2000), mk("paid", -419), mk("none", 0)]).total).toBe(6337);
   });
 });
 
@@ -124,11 +129,12 @@ describe("returns worth more than the delivery", () => {
   it("amount due goes negative and the driver pays the store back", async () => {
     const { defaultPayment, paymentNeedsNote, expectedMoney } = await import("../src/domain/invoice");
     const p = defaultPayment(-419);
-    expect(p).toEqual({ method: "cash", paid: -419, note: "" });
+    expect(p).toEqual({ method: "paid", paid: -419, note: "" });
     expect(paymentNeedsNote(p, -419)).toBe(false);
     expect(paymentNeedsNote({ method: "none", paid: 0, note: "" }, -419)).toBe(true);
     expect(paymentNeedsNote({ method: "cash", paid: -300, note: "" }, -419)).toBe(true);
     const inv = (paid: number) => ({ payment: { method: "cash", paid, note: "" } }) as any;
     expect(expectedMoney([inv(5000), inv(-419)]).cash).toBe(4581);
+    expect(expectedMoney([inv(5000), inv(-419)]).total).toBe(4581);
   });
 });

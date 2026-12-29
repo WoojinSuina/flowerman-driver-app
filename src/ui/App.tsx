@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Invoice, MoneyCount, Payment, PayMethod, RouteBundle, StopPlan, Visit, CashCount } from "../domain/types";
+import type { Cents, Invoice, MoneyCount, Payment, RouteBundle, StopPlan, Visit, CashCount } from "../domain/types";
 import { money, parseMoney, todayISO, usDate } from "../domain/money";
 import {
   BILLS, carried, countedCash, defaultPayment, expectedMoney, freshVisit, hasReturns, isConsign, isSalon, makeInvoices, maxReturn,
@@ -17,12 +17,6 @@ const TITLES: Record<Screen, string> = {
   routes: "Pick today's route", stops: "Today's stops", stop: "Delivery", sign: "Check & sign", pay: "Payment",
   printed: "Receipt", count: "Count the money", thanks: "Route finished", settings: "Settings",
 };
-const METHODS: { id: PayMethod; label: string; icon: string }[] = [
-  { id: "cash", label: "Cash", icon: "cash" },
-  { id: "check", label: "Check", icon: "checkbk" },
-  { id: "mo", label: "Money Order", icon: "mo" },
-  { id: "none", label: "Not Paid", icon: "clock" },
-];
 const SEASON_NAME = { regular: "", val: "Valentine's Day", mom: "Mother's Day" } as const;
 
 export default function App() {
@@ -178,8 +172,9 @@ export default function App() {
   const finishStop = async () => {
     if (!bundle || !stop || !visit || !m) return;
     // Woojin: after signing it prints right away; the store takes the receipt to the back and pays.
-    // The driver records how they paid AFTER printing (savePayment), so the printed receipt has no payment section.
-    const payment: Payment | null = m.due === 0 ? { method: "none", paid: 0, note: "" } : null;
+    // Only an exception (different amount, not paid) is recorded after printing (savePayment).
+    // Counted as paid in full; the type isn't recorded (Woojin: only add up the money at the end of the route).
+    const payment: Payment = defaultPayment(m.due);
     try {
       // Practice route: "P" numbers, so practice never uses up real invoice numbers.
       const invoiceNo = visit.invoiceNo ?? (bundle.sample ? "P" + String(Object.values(visits).filter((x) => x.invoiceNo).length + 1).padStart(3, "0") : await nextInvoiceNo());
@@ -382,7 +377,7 @@ export default function App() {
             {due < 0 && (
               <>
                 <div className="mgrid two">
-                  <button className={pay.method !== "none" ? "on" : ""} onClick={() => update({ payment: { method: "cash", paid: due, note: "" } })}><Icon n="cash" s={24} />Paid back in cash</button>
+                  <button className={pay.method !== "none" ? "on" : ""} onClick={() => update({ payment: { method: "paid", paid: due, note: "" } })}><Icon n="cash" s={24} />Paid back</button>
                   <button className={pay.method === "none" ? "on" : ""} onClick={() => update({ payment: { method: "none", paid: 0, note: pay.note } })}><Icon n="x" s={24} />Not paid back</button>
                 </div>
                 {pay.method !== "none" && (
@@ -390,7 +385,7 @@ export default function App() {
                     <div className="paidrow">
                       <div><small>Amount paid back</small>
                         {editPaid
-                          ? <input autoFocus inputMode="decimal" aria-label="Amount paid back" value={paidStr} onChange={(e) => { setPaidStr(e.target.value); const c = parseMoney(e.target.value); if (c !== null) update({ payment: { ...pay, method: "cash", paid: -c } }); }} />
+                          ? <input autoFocus inputMode="decimal" aria-label="Amount paid back" value={paidStr} onChange={(e) => { setPaidStr(e.target.value); const c = parseMoney(e.target.value); if (c !== null) update({ payment: { ...pay, method: "paid", paid: -c } }); }} />
                           : <b className="paidlock">{money(-pay.paid)}</b>}
                       </div>
                       <button className={"editbtn" + (editPaid ? " on" : "")} onClick={() => { if (!editPaid) setPaidStr((-pay.paid / 100).toFixed(2)); setEditPaid((x) => !x); }}>
@@ -411,13 +406,9 @@ export default function App() {
             )}
             {due > 0 && (
               <>
-                <div className="lbl">How did they pay?</div>
-                <div className="mgrid">
-                  {METHODS.map((x) => (
-                    <button key={x.id} className={pay.method === x.id ? "on" : ""} onClick={() => update({ payment: { ...pay, method: x.id, paid: x.id === "none" ? 0 : pay.method === "none" ? due : pay.paid } })}>
-                      <Icon n={x.icon} s={24} />{x.label}
-                    </button>
-                  ))}
+                <div className="mgrid two">
+                  <button className={pay.method !== "none" ? "on" : ""} onClick={() => update({ payment: { ...pay, method: "paid", paid: pay.method === "none" ? due : pay.paid } })}><Icon n="cash" s={24} />Paid</button>
+                  <button className={pay.method === "none" ? "on" : ""} onClick={() => update({ payment: { ...pay, method: "none", paid: 0 } })}><Icon n="clock" s={24} />Not paid</button>
                 </div>
                 {pay.method !== "none" && (
                   <>
@@ -450,18 +441,10 @@ export default function App() {
 
         {screen === "printed" && stop && visit && (
           <>
-            {needsPay(visit) && m && (
-              <div className="paynow">
-                <b>{due < 0 ? `Pay the store back ${money(-due)}` : `Amount due ${money(due)}`}</b>
-                <small>{due < 0 ? "Tap when you've given the store the cash." : "When the store pays, tap how they paid."}</small>
-                {due < 0
-                  ? <div className="mgrid two"><button onClick={() => savePayment({ method: "cash", paid: due, note: "" })}><Icon n="cash" s={24} />Paid back in cash</button><button onClick={() => { update({ payment: { method: "none", paid: 0, note: "" } }); go("pay"); }}><Icon n="x" s={24} />Not paid back</button></div>
-                  : <div className="mgrid three">{METHODS.filter((x) => x.id !== "none").map((x) => <button key={x.id} onClick={() => savePayment({ method: x.id, paid: due, note: "" })}><Icon n={x.icon} s={24} />{x.label}</button>)}</div>}
-                {due > 0 && <button className="fixlink" onClick={() => { update({ payment: { method: "cash", paid: due, note: "" } }); go("pay"); }}><Icon n="pen" s={14} w={2.4} />Different amount or not paid</button>}
-              </div>
+            {needsPay(visit) && m && <button className="cta" onClick={() => { update({ payment: defaultPayment(due) }); go("pay"); }}>Record payment</button>}
+            {visit.payment && m && m.due !== 0 && (visit.payment.method === "none" || visit.payment.paid !== due) && (
+              <div className="paidok no"><Icon n="alert" s={18} /><span>{visit.payment.method === "none" ? (due < 0 ? "Not paid back" : "Not paid") : (due < 0 ? `Paid back ${money(-visit.payment.paid)}` : `Paid ${money(visit.payment.paid)}`)}{visit.payment.note ? `: ${visit.payment.note}` : ""}</span><button className="editbtn" onClick={() => go("pay")}><Icon n="pen" s={14} w={2.4} />Change</button></div>
             )}
-            {!needsPay(visit) && visit.payment && visit.payment.method !== "none" && m && m.due !== 0 && <div className="paidok"><Icon n="check" s={18} w={3} />{visit.payment.paid < 0 ? `Paid back ${money(-visit.payment.paid)} in cash` : `Paid ${money(visit.payment.paid)} · ${METHODS.find((x) => x.id === visit.payment!.method)?.label}`}<button className="editbtn" onClick={() => go("pay")}><Icon n="pen" s={14} w={2.4} />Change</button></div>}
-            {!needsPay(visit) && visit.payment?.method === "none" && m && m.due !== 0 && <div className="paidok no"><Icon n="alert" s={18} />{due < 0 ? "Not paid back" : "Not paid"}: {visit.payment.note}<button className="editbtn" onClick={() => go("pay")}><Icon n="pen" s={14} w={2.4} />Change</button></div>}
             {!viewing && <div className="okmsg"><Icon n="check" s={28} w={3} /><div><b>Saved on the phone</b><small>{canPrint() ? "Sent to the printer. The receipt is also shown below. " : "Practice mode: the receipt is shown below instead of printing. "}It goes to the office when there's signal.</small></div></div>}
             {visitInvoices(visit).map((inv, i, all) => (
               <div key={inv.key}>
@@ -518,6 +501,7 @@ export default function App() {
           })()}
           {screen === "printed" && (
             <>
+              {m.due !== 0 && visit.payment && visit.payment.method !== "none" && visit.payment.paid === due && <button className="fixlink pay" onClick={() => go("pay")}><Icon n="cash" s={14} w={2.4} />{due < 0 ? "Didn't pay the store back in full?" : "Store paid a different amount or didn't pay?"}</button>}
               <button className="fixlink" onClick={() => setAsk({ kind: "fix", text: "" })}><Icon n="pen" s={14} w={2.4} />Something wrong? Fix this invoice</button>
               <button className="btn ghost" disabled={!!busy} onClick={() => doPrint(visitInvoices(visit))}><Icon n="printer" s={18} />{visit.invoiceKeys.length > 1 ? "Reprint both receipts" : "Reprint receipt"}</button>
               {viewing ? <button className="cta" onClick={() => go("stops")}><Icon n="left" s={20} w={2.6} />Back to stops</button>
@@ -656,50 +640,69 @@ function SignSummary({ stop, visit, products, m }: { stop: StopPlan; visit: Visi
 }
 
 function MoneyCountScreen({ bundle, invoices, prev, onSave }: { bundle: RouteBundle; invoices: Invoice[]; prev: MoneyCount | null; onSave: (m: MoneyCount) => void }) {
+  // Woojin: drivers don't record how each store paid. At the end they add up everything they have
+  // (cash, every check, every money order) and the app compares the grand total with the receipts.
   const last = prev?.versions[prev.versions.length - 1];
+  const toStr = (xs?: Cents[]) => (xs?.length ? xs.map((c) => (c / 100).toFixed(2)) : [""]);
   const [bills, setBills] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(last?.count.bills ?? {}).map(([k, v]) => [k, v ? String(v) : ""])));
   const [coins, setCoins] = useState(last ? (last.count.coins / 100).toFixed(2) : "");
-  const [checks, setChecks] = useState(last ? String(last.count.checks) : "");
-  const [mos, setMos] = useState(last ? String(last.count.moneyOrders) : "");
+  const [checks, setChecks] = useState<string[]>(() => toStr(last?.count.checkAmounts));
+  const [mos, setMos] = useState<string[]>(() => toStr(last?.count.moAmounts));
   const [note, setNote] = useState("");
   const [why, setWhy] = useState("");
   const recount = !!prev;
   const exp = expectedMoney(invoices);
+  const expTotal = exp.total ?? exp.cash + exp.checkTotal + exp.moTotal;
   const paidBack = invoices.reduce((t, i) => t + (i.payment && i.payment.method !== "none" && i.payment.paid < 0 ? -i.payment.paid : 0), 0);
   const num = (s: string) => { const n = parseInt(s, 10); return isNaN(n) || n < 0 ? 0 : n; };
   const billN = Object.fromEntries(BILLS.map((b) => [String(b), num(bills[String(b)] ?? "")]));
   const coinC = parseMoney(coins || "0") ?? 0;
   const cash = countedCash(billN, coinC);
-  const ckN = num(checks), moN = num(mos);
-  const cashOk = cash === exp.cash, ckOk = ckN === exp.checks, moOk = moN === exp.moneyOrders, allOk = cashOk && ckOk && moOk;
+  const amounts = (xs: string[]) => xs.map((x) => parseMoney(x || "0") ?? 0).filter((c) => c > 0);
+  const ckA = amounts(checks), moA = amounts(mos);
+  const ckT = ckA.reduce((t, c) => t + c, 0), moT = moA.reduce((t, c) => t + c, 0);
+  const total = cash + ckT + moT;
+  const allOk = total === expTotal;
   const needWhy = recount && !why.trim(), needNote = !allOk && !note.trim();
   const digits = (f: (s: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => f(e.target.value.replace(/[^0-9]/g, ""));
   const save = () => {
-    const count: CashCount = { bills: billN, coins: coinC, checks: ckN, moneyOrders: moN };
-    onSave({ bundleId: bundle.id, versions: [...(prev?.versions ?? []), { count, expected: exp, note: note.trim(), recountReason: recount ? why.trim() : undefined, savedAt: new Date().toISOString() }] });
+    const count: CashCount = { bills: billN, coins: coinC, checks: ckA.length, moneyOrders: moA.length, checkTotal: ckT, moTotal: moT, checkAmounts: ckA, moAmounts: moA };
+    onSave({ bundleId: bundle.id, versions: [...(prev?.versions ?? []), { count, expected: { ...exp, total: expTotal }, note: note.trim(), recountReason: recount ? why.trim() : undefined, savedAt: new Date().toISOString() }] });
   };
-  const Match = ({ ok, text }: { ok: boolean; text: string }) => <em className={"cmatch " + (ok ? "ok" : "bad")}>{ok ? "Matches" : text}</em>;
+  // A plain function (not a component) so the inputs keep focus while typing.
+  const list = (label: string, xs: string[], set: (f: (x: string[]) => string[]) => void, sum: Cents) => (
+    <div className="cbox">
+      <div className="chead"><b>{label}s</b><span>{money(sum)}</span></div>
+      {xs.map((x, i) => (
+        <div className="crow" key={i}><span>{label} {i + 1} ($)</span>
+          <input inputMode="decimal" placeholder="0.00" aria-label={`${label} ${i + 1} amount`} value={x} onChange={(e) => { const v = e.target.value.replace(/[^0-9.]/g, ""); set((a) => a.map((y, j) => (j === i ? v : y))); }} />
+          {xs.length > 1 ? <button className="crm" aria-label={`Remove ${label.toLowerCase()} ${i + 1}`} onClick={() => set((a) => a.filter((_, j) => j !== i))}><Icon n="x" s={18} /></button> : <b />}
+        </div>
+      ))}
+      <button className="btn ghost cadd" onClick={() => set((a) => [...a, ""])}>+ Add another {label.toLowerCase()}</button>
+    </div>
+  );
   return (
     <div className="cashup">
       {recount && <div className="fixbar"><b>Counting again</b><span>Fix the numbers below. Your first count is still kept for the office.</span></div>}
       {recount && <label className="field"><span>Why are you counting again? <em>required</em></span><textarea rows={2} value={why} placeholder="e.g. Typed 3 twenties instead of 4" onChange={(e) => setWhy(e.target.value)} /></label>}
-      <div className="lbl">Count everything you collected on the {bundle.route} route</div>
+      <div className="lbl">Add up everything you collected on the {bundle.route} route</div>
       <div className="cbox">
-        <div className="chead"><b>Cash</b><span>Should be {money(exp.cash)}</span></div>
-        {paidBack > 0 && <p className="muted small">Already takes off {money(paidBack)} you paid back to stores.</p>}
+        <div className="chead"><b>Cash</b><span>{money(cash)}</span></div>
         {BILLS.map((b) => (
           <div className="crow" key={b}><span>${b} bills</span><input inputMode="numeric" placeholder="0" aria-label={`$${b} bills`} value={bills[String(b)] ?? ""} onChange={digits((v) => setBills((x) => ({ ...x, [String(b)]: v })))} /><b>{money(billN[String(b)] * b * 100)}</b></div>
         ))}
         <div className="crow"><span>Coins ($)</span><input inputMode="decimal" placeholder="0.00" aria-label="Coins" value={coins} onChange={(e) => setCoins(e.target.value.replace(/[^0-9.]/g, ""))} /><b>{money(coinC)}</b></div>
-        <div className="ctot"><span>Cash counted</span><b>{money(cash)}</b><Match ok={cashOk} text={(cash < exp.cash ? "Short " : "Over ") + money(Math.abs(cash - exp.cash))} /></div>
       </div>
-      <div className="cbox">
-        <div className="chead"><b>Checks</b><span>Should be {exp.checks} · {money(exp.checkTotal)}</span></div>
-        <div className="crow"><span>How many?</span><input inputMode="numeric" placeholder="0" aria-label="Number of checks" value={checks} onChange={digits(setChecks)} /><Match ok={ckOk} text={ckN < exp.checks ? `Missing ${exp.checks - ckN}` : `${ckN - exp.checks} extra`} /></div>
-      </div>
-      <div className="cbox">
-        <div className="chead"><b>Money orders</b><span>Should be {exp.moneyOrders} · {money(exp.moTotal)}</span></div>
-        <div className="crow"><span>How many?</span><input inputMode="numeric" placeholder="0" aria-label="Number of money orders" value={mos} onChange={digits(setMos)} /><Match ok={moOk} text={moN < exp.moneyOrders ? `Missing ${exp.moneyOrders - moN}` : `${moN - exp.moneyOrders} extra`} /></div>
+      {list("Check", checks, setChecks, ckT)}
+      {list("Money order", mos, setMos, moT)}
+      <div className="cbox ctotal">
+        <div className="crow"><span>Cash</span><b>{money(cash)}</b></div>
+        <div className="crow"><span>Checks ({ckA.length})</span><b>{money(ckT)}</b></div>
+        <div className="crow"><span>Money orders ({moA.length})</span><b>{money(moT)}</b></div>
+        <div className="ctot"><span>Total counted</span><b>{money(total)}</b></div>
+        <div className="ctot"><span>Receipts say</span><b>{money(expTotal)}</b><em className={"cmatch " + (allOk ? "ok" : "bad")}>{allOk ? "Matches" : (total < expTotal ? "Short " : "Over ") + money(Math.abs(total - expTotal))}</em></div>
+        {paidBack > 0 && <p className="muted small">Already takes off {money(paidBack)} you paid back to stores.</p>}
       </div>
       {allOk ? <div className="alldone"><Icon n="check" s={20} w={3} />Everything matches.</div> : (
         <label className="field"><span>Something doesn't match. What happened? <em>required</em></span>

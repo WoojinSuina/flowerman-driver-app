@@ -496,7 +496,7 @@ function Invoices({ d }: { d: All }) {
                 <td className="r">{i.kind === "consign-settle" ? "" : money(i.totals.received)}</td>
                 <td className="r">{i.kind === "cash" ? money(i.totals.credit) : ""}</td>
                 <td className="r">{i.kind === "consign-drop" ? <span className="muted">next visit</span> : money(i.totals.due)}</td>
-                <td className={"r" + (i.payment && i.payment.paid !== i.totals.due ? " warn" : "")}>{i.payment ? (i.payment.paid < 0 ? money(-i.payment.paid) + " paid back" : money(i.payment.paid) + (i.payment.method !== "cash" ? " " + (i.payment.method === "mo" ? "MO" : i.payment.method) : "")) : ""}{i.payment?.note ? <small className="muted"> “{i.payment.note}”</small> : null}</td>
+                <td className={"r" + (i.payment && i.payment.paid !== i.totals.due ? " warn" : "")}>{i.payment ? (i.payment.paid < 0 ? money(-i.payment.paid) + " paid back" : money(i.payment.paid) + (!["cash", "paid"].includes(i.payment.method) ? " " + (i.payment.method === "mo" ? "MO" : i.payment.method) : "")) : ""}{i.payment?.note ? <small className="muted"> “{i.payment.note}”</small> : null}</td>
                 <td>{i.driver}</td>
               </tr>
             )))}
@@ -523,7 +523,6 @@ function Money() {
   const [to, setTo] = useState(todayISO());
   const [rows, setRows] = useState<(MoneyCount & { route: string; date: string; driver: string })[] | null>(null);
   useEffect(() => { void api<typeof rows>(`/api/office/counts?from=${from}&to=${to}`).then(setRows); }, [from, to]);
-  const st = (a: number, b: number) => (a === b ? <span className="ok">Matches</span> : a < b ? <span className="bad">Short {a - b}</span> : <span className="warn">Over +{a - b}</span>);
   const stM = (a: number, b: number) => (a === b ? <span className="ok">Matches</span> : a < b ? <span className="bad">Short {money(b - a)}</span> : <span className="warn">Over {money(a - b)}</span>);
   return (
     <section className="card">
@@ -531,18 +530,20 @@ function Money() {
       {rows?.length === 0 && <p className="muted">No money counts in these dates.</p>}
       {rows && rows.length > 0 && (
         <table className="tbl">
-          <thead><tr><th>Date</th><th>Route</th><th>Driver</th><th className="r">Cash counted</th><th className="r">Cash on receipts</th><th>Cash</th><th>Checks</th><th>Money orders</th><th>Note</th></tr></thead>
+          <thead><tr><th>Date</th><th>Route</th><th>Driver</th><th className="r">Counted</th><th className="r">Receipts say</th><th></th><th>Cash · checks · money orders</th><th>Note</th></tr></thead>
           <tbody>
             {rows.map((r) => {
               const v = r.versions[r.versions.length - 1];
+              // Woojin: drivers add up everything at the end of the route; only the grand total is compared.
               const cash = countedCash(v.count.bills, v.count.coins);
+              const ck = v.count.checkTotal ?? 0, mo = v.count.moTotal ?? 0;
+              const total = cash + ck + mo, exp = v.expected.total ?? v.expected.cash + v.expected.checkTotal + v.expected.moTotal;
               return (
                 <tr key={r.bundleId}>
                   <td>{usDate(r.date)}</td><td>{r.route}</td><td>{r.driver}</td>
-                  <td className="r">{money(cash)}</td><td className="r">{money(v.expected.cash)}</td>
-                  <td>{stM(cash, v.expected.cash)}</td>
-                  <td>{v.count.checks} of {v.expected.checks} {st(v.count.checks, v.expected.checks)}</td>
-                  <td>{v.count.moneyOrders} of {v.expected.moneyOrders} {st(v.count.moneyOrders, v.expected.moneyOrders)}</td>
+                  <td className="r">{money(total)}</td><td className="r">{money(exp)}</td>
+                  <td>{stM(total, exp)}</td>
+                  <td>{money(cash)} · {v.count.checks} check{v.count.checks === 1 ? "" : "s"} {money(ck)} · {v.count.moneyOrders} MO {money(mo)}</td>
                   <td>{v.note}{r.versions.length > 1 && <small className="muted"> Counted {r.versions.length} times. First count {money(countedCash(r.versions[0].count.bills, r.versions[0].count.coins))}. Reason: {v.recountReason}</small>}</td>
                 </tr>
               );

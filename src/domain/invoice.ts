@@ -64,7 +64,7 @@ export const maxReturn = (s: StopPlan, productId: string) =>
   isConsign(s) ? (s.lastDrop?.qty[productId] ?? 0) : 999;
 
 /** Negative due = returns were worth more than today's delivery: the driver pays the store back in cash (paid is negative). */
-export const defaultPayment = (due: Cents): Payment => ({ method: "cash", paid: due, note: "" });
+export const defaultPayment = (due: Cents): Payment => ({ method: due === 0 ? "none" : "paid", paid: due, note: "" });
 
 /** Paid amount differs from the full amount (or not paid at all): a written reason is required. */
 export const paymentNeedsNote = (p: Payment, due: Cents) =>
@@ -173,6 +173,8 @@ export function expectedMoney(invoices: Invoice[]) {
     checkTotal: sum(by("check")),
     moneyOrders: by("mo").length,
     moTotal: sum(by("mo")),
+    /** Everything the driver should have at the end: cash + checks + money orders, minus what was paid back. */
+    total: sum(paid),
   };
 }
 

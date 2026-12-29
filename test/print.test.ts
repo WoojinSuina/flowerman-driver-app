@@ -105,7 +105,7 @@ describe("pay-back receipt", () => {
     const [inv] = makeInvoices({ bundle: B, stop: s10, visit: { ...v, payment: { method: "cash", paid: due, note: "" } }, driver: "", deviceId: "p", now: "t", invoiceNo: "1000001", existing: {} });
     const text = receiptLines(inv).filter((l) => l.t === "text").map((l: any) => l.text).join("\n");
     expect(text).toMatch(/AMOUNT DUE\s+-\$27\.94/);
-    expect(text).toMatch(/Paid back to store \(cash\):\s+\$27\.94/);
+    expect(text).toMatch(/Paid back to store:\s+\$27\.94/);
     expect(text).toMatch(/Remaining balance:\s+\$0\.00/);
   });
 });

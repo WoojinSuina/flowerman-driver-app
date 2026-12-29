@@ -88,6 +88,29 @@ export default function App() {
     await openBundle((await db.bundles.get(b.id))!);
   };
 
+  // Practice on a real route (Woojin asked). The route data is put into the private practice page
+  // when it's built; it is never in the app code or the repo. Practice routes never send anything.
+  const practice = (window as unknown as { __practiceRoutes?: PracticeData }).__practiceRoutes;
+  const [practicePick, setPracticePick] = useState("");
+  const loadPractice = async (route: string) => {
+    const r = practice?.routes.find((x) => x.route === route);
+    if (!practice || !r) return;
+    const date = todayISO();
+    const d = new Date(date + "T12:00:00"); d.setDate(d.getDate() - 7);
+    const prev = d.toISOString().slice(0, 10);
+    const b: RouteBundle = {
+      id: `${route}:${date}:sample`, route, date, season: "regular", downloadedAt: new Date().toISOString(),
+      products: practice.products, sample: true,
+      practiceNote: `Practice copy of ${route} with your real stores and prices. Nothing is sent to the office. At consignment stores, last week's amounts are made up for practice.`,
+      stops: r.stops.map((s) => (s.lastDrop ? { ...s, lastDrop: { ...s.lastDrop, date: prev } } : s)),
+    };
+    if (!(await db.bundles.get(b.id))) await db.bundles.put(b);
+    const st = await getSettings();
+    if (!st.block) { await saveSettings({ block: DEFAULT_BLOCK }); setSettings(await getSettings()); }
+    await loadBundles();
+    await openBundle((await db.bundles.get(b.id))!);
+  };
+
   const [choices, setChoices] = useState<RouteChoice[] | null>(null);
   /** Downloads today's routes. A day can have two routes: a phone the office tied to one route gets only that one, otherwise all of today's. */
   const getRoutes = async (ids: string[]) => {
@@ -274,6 +297,17 @@ export default function App() {
                   ? <button className={haveReal ? "btn link" : "btn"} onClick={downloadRoute}><Icon n="download" s={20} />{haveReal ? "Check for more routes today" : "Download today's route"}</button>
                   : null}
                 {!todays.some((b) => b.sample) && <button className="btn ghost" onClick={loadSample}><Icon n="download" s={20} />Load the sample route (practice)</button>}
+                {practice && (
+                  <div className="practicepick">
+                    <b>Practice with a real route</b>
+                    <small>Your real stores and prices. Nothing is sent to the office.</small>
+                    <select aria-label="Route to practice" value={practicePick} onChange={(e) => setPracticePick(e.target.value)}>
+                      <option value="">Pick a route…</option>
+                      {practice.routes.map((r) => <option key={r.route} value={r.route}>{r.route} · {r.stops.length} stops</option>)}
+                    </select>
+                    <button className="btn ghost" disabled={!practicePick} onClick={() => loadPractice(practicePick)}><Icon n="download" s={20} />Practice this route</button>
+                  </div>
+                )}
                 {todays.some((b) => allDone[b.id]) && <div className="finhead">Finished today</div>}
                 {todays.filter((b) => allDone[b.id]).map((b) => <RouteCard key={b.id} b={b} done onClick={() => openBundle(b)} />)}
                 {earlier.length > 0 && (
@@ -292,7 +326,7 @@ export default function App() {
         {screen === "stops" && bundle && (
           <>
             <div className="routehead"><b>{bundle.route}</b><small>{usDate(bundle.date)} · {order.length} stops · {order.length - todo.length} done</small></div>
-            {bundle.sample && <div className="samplebar">Practice route with sample stores. Store #10 is a real example; the rest are made up.</div>}
+            {bundle.sample && <div className="samplebar">{bundle.practiceNote ?? "Practice route with sample stores. Store #10 is a real example; the rest are made up."}</div>}
             {routeFinished && <div className="alldone"><Icon n="check" s={20} w={3} />All stops on this route are finished.</div>}
             {routeFinished && order.some((n) => needsPay(visits[n])) && <div className="warnbar"><Icon n="alert" s={18} /><span>Record the payment at {order.filter((n) => needsPay(visits[n])).map((n) => "#" + n).join(", ")} before counting the money.</span></div>}
             {routeFinished && !order.some((n) => needsPay(visits[n])) && <button className={count ? "btn ghost" : "cta"} onClick={() => go("count")}><Icon n="cash" s={20} />{count ? "Count the money again" : "Count the money"}</button>}
@@ -638,6 +672,8 @@ function SignSummary({ stop, visit, products, m }: { stop: StopPlan; visit: Visi
     </div>
   );
 }
+
+type PracticeData = { products: RouteBundle["products"]; routes: { route: string; stops: StopPlan[] }[] };
 
 function MoneyCountScreen({ bundle, invoices, prev, onSave }: { bundle: RouteBundle; invoices: Invoice[]; prev: MoneyCount | null; onSave: (m: MoneyCount) => void }) {
   // Woojin: drivers don't record how each store paid. At the end they add up everything they have

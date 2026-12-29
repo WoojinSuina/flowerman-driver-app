@@ -204,3 +204,6 @@ details.manual summary{min-height:48px;display:flex;align-items:center;color:var
 .ctotal .crow{grid-template-columns:1fr auto}
 .fixlink.pay{color:var(--g2)}
 .crm{justify-self:end}
+.practicepick{display:grid;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.practicepick small{color:var(--mut)}
+.practicepick select{min-height:48px;border:2px solid var(--line);border-radius:10px;padding:8px;font-size:16px;background:#fff}

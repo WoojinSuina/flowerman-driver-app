@@ -57,6 +57,8 @@ export interface RouteBundle {
   products: Product[];
   stops: StopPlan[];
   sample?: boolean;
+  /** Practice copy of a real route: the bar shown at the top of its stop list. */
+  practiceNote?: string;
 }
 
 export interface Payment {

@@ -15,5 +15,11 @@ const js = fs.readFileSync(dir + "/assets/" + assets.find((a) => a.endsWith(".js
 const css = fs.readFileSync(dir + "/assets/" + assets.find((a) => a.endsWith(".css")), "utf8");
 html = html.replace(/<script[^>]*src="[^"]+"><\/script>/, "").replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`);
 html = html.replace("</body>", () => `<script type="module">${js.replace(/<\/script/g, "<\\/script")}</script>\n</body>`);
+// Real routes for practice are added only when building the private practice page (PRACTICE_JSON); they are never in the repo.
+if (process.env.PRACTICE_JSON) {
+  const data = fs.readFileSync(process.env.PRACTICE_JSON, "utf8");
+  JSON.parse(data);
+  html = html.replace("<script type=\"module\">", () => `<script>window.__practiceRoutes=${data.replace(/</g, "\\u003c")};</script>\n<script type="module">`);
+}
 fs.writeFileSync(process.argv[2] || "demo.html", html);
 console.log("wrote", (html.length / 1024).toFixed(0), "KB");

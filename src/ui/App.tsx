@@ -346,8 +346,8 @@ export default function App() {
         {screen === "sign" && stop && visit && (
           <>
             <div className="lbl">Check these with the store employee</div>
-            <SignSummary stop={stop} visit={visit} products={products} />
-            <DueMath m={m!} />
+            <SignSummary stop={stop} visit={visit} products={products} m={m!} />
+            {!isConsign(stop) && <DueMath m={m!} />}
             <SigPad value={visit.signature} onChange={(png) => update({ signature: png })} />
           </>
         )}
@@ -589,7 +589,7 @@ function StopCard({ s, n, next, done, fixing, onClick }: { s: StopPlan; n: numbe
   );
 }
 
-function SignSummary({ stop, visit, products }: { stop: StopPlan; visit: Visit; products: RouteBundle["products"] }) {
+function SignSummary({ stop, visit, products, m }: { stop: StopPlan; visit: Visit; products: RouteBundle["products"]; m: ReturnType<typeof stopMath> }) {
   const del = carried(products, stop).filter((p) => (visit.delivered[p.id] ?? 0) > 0);
   const Cost = ({ c }: { c: number }) => <span className="cost">{money(c)}</span>;
   // Delivered and Return are what the store employee checks, so those columns are highlighted.
@@ -603,6 +603,8 @@ function SignSummary({ stop, visit, products }: { stop: StopPlan; visit: Visit; 
           <div className="sumrow c4 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span>Last Week</span><span className="hl">Return</span></div>
           {ret.map((p) => <div className="sumrow c4" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={lp(p.id)?.retail} small /></span><Cost c={lp(p.id)?.price ?? 0} /><b className="dim">{stop.lastDrop?.qty[p.id] ?? 0}</b><b className="hl">{visit.returned[p.id] ?? 0}</b></div>)}
         </>}
+        {/* Woojin: the amount due for last week sits between last week's and this week's delivery */}
+        <DueMath m={m} />
         <div className="sumcap">Today's delivery (paid next visit)</div>
         <div className="sumrow c3 sumhead"><span>Flower</span><span>Retail</span><span>Cost</span><span className="hl">Delivered</span></div>
         {del.map((p) => <div className="sumrow c3" key={p.id}><span>{p.name}</span><span className="stk"><Sticker c={stop.prices[p.id].retail} small /></span><Cost c={stop.prices[p.id].price} /><b className="hl">{visit.delivered[p.id]}</b></div>)}

@@ -183,3 +183,4 @@ details.manual summary{min-height:48px;display:flex;align-items:center;color:var
 .earlier{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
 .storecard.old{opacity:.75;background:#f7f7f7}
 .warnbar{display:flex;gap:8px;align-items:flex-start;background:#fff7ed;color:#9a3412;border:1px solid #fdba74;border-radius:12px;padding:10px;font-size:14px;margin:6px 0}
+.sumtbl .duemath{margin:12px}
